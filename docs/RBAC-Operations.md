@@ -80,3 +80,23 @@ The P3 cleanup makes the canonical catalog the only editable permission
 vocabulary. New permissions must be added to `src/lib/permissions.ts`, enforced
 in the relevant API/page guards, and seeded by a migration when existing
 templates need a default.
+
+## Current permission catalog audit — 2026-11-04
+
+The current source catalog is the authoritative list. In addition to the
+historical entries above, it includes `edit_invoices`, `manage_leads`,
+`view_all_leads`, `submit_dcr`, `view_follow_up_reports`, and
+`view_payroll_reports`. The complete current groups are HR & workflows,
+Operations, Sales, Finance, Reports, Time, and Support; see
+`src/lib/permissions.ts` rather than relying on screenshots or older docs.
+
+Important distinction: “Edit invoices” is an Operations permission and is
+separate from `edit_transactions`, which permits finance transaction metadata
+and controlled journal edits. The invoice creator’s ownership rules and money-
+posted lock are implemented in `src/lib/transaction-access.ts` and the invoice
+API; a checkbox alone does not authorize a request.
+
+When diagnosing a user’s missing action, check in this order: active company,
+active plan/module, employee active status, capability (`is_operations`,
+`is_sales`, or `is_finance`), title/default template, employee overrides, and
+the API route guard. Navigation visibility is only the final presentation layer.

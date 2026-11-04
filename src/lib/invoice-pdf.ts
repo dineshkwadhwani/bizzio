@@ -16,6 +16,8 @@ type InvoicePdfInput = {
   baseTotal: number;
   gstTotal: number;
   grandTotal: number;
+  advanceApplied?: number;
+  balanceDue?: number;
 };
 
 type CommercialDocumentPdfInput = {
@@ -77,6 +79,7 @@ export function buildInvoicePdf(input: InvoicePdfInput) {
     "0 -18 Td",
     `/F1 12 Tf`,
     `(${pdfText(`Grand total: ${money(input.grandTotal)}`)}) Tj`,
+    ...(input.advanceApplied ? ["0 -14 Td", `(${pdfText(`Advance applied: -${money(input.advanceApplied)}`)}) Tj`, "0 -14 Td", `(${pdfText(`Balance due: ${money(input.balanceDue ?? input.grandTotal)}`)}) Tj`] : []),
     "ET"
   );
 

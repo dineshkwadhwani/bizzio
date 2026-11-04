@@ -230,6 +230,8 @@ function buildDocumentEmail(input: {
   sgstTotal: number;
   igstTotal: number;
   grandTotal: number;
+  advanceApplied?: number;
+  balanceDue?: number;
 }) {
   const companyName = escapeHtml(input.companyName);
   const recipientName = escapeHtml(input.recipientName);
@@ -267,6 +269,7 @@ function buildDocumentEmail(input: {
               ${input.sgstTotal ? `<tr><td style="padding:5px 0;">SGST</td><td align="right" style="padding:5px 0;">${money(input.sgstTotal)}</td></tr>` : ""}
               ${input.igstTotal ? `<tr><td style="padding:5px 0;">IGST</td><td align="right" style="padding:5px 0;">${money(input.igstTotal)}</td></tr>` : ""}
               <tr><td colspan="2" style="border-top:2px solid #172033;padding-top:12px;font-size:16px;font-weight:700;color:#172033;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:16px;font-weight:700;color:#172033;">Grand total</td><td align="right" style="font-size:16px;font-weight:700;color:#172033;">${money(input.grandTotal)}</td></tr></table></td></tr>
+              ${input.advanceApplied ? `<tr><td style="padding:8px 0;color:#167044;">Advance applied</td><td align="right" style="padding:8px 0;color:#167044;">-${money(input.advanceApplied)}</td></tr><tr><td style="padding:5px 0;font-weight:700;color:#172033;">Balance due</td><td align="right" style="padding:5px 0;font-weight:700;color:#172033;">${money(input.balanceDue ?? input.grandTotal)}</td></tr>` : ""}
             </table>
             <div style="clear:both;"></div>
             <p style="font-size:15px;line-height:1.7;color:#536074;margin:28px 0 0;">Please let us know if you have any questions regarding this document.</p>

@@ -539,9 +539,13 @@ export default function PurchaseOrderDetailPage() {
                                   0,
                                   balanceDue - alreadySettled,
                                 );
+                                const difference = enteredAmount - lineBalance;
                                 const automaticRounding =
-                                  enteredAmount > lineBalance
-                                    ? (enteredAmount - lineBalance).toFixed(2)
+                                  enteredAmount > lineBalance ||
+                                  (enteredAmount > 0 &&
+                                    difference < 0 &&
+                                    Math.abs(difference) <= 10)
+                                    ? difference.toFixed(2)
                                     : "0";
                                 return old.map((item) =>
                                   item.id === line.id

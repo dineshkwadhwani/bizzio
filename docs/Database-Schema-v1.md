@@ -470,4 +470,38 @@ Mirror the same pattern — signed URLs are generated server-side after an appli
 
 ---
 
+## 14. Current implementation addendum — 2026-11-04
+
+The base schema document predates later additive migrations. The live schema
+must also include (where the corresponding migrations have been applied):
+
+- `projects` and `timesheet_entries.project_id` for the shared project master.
+- `products`, `dcr_leads.product_id`, `dcr_leads.project_id`, contact person and
+  contact phone fields for CRM leads.
+- `company_payroll_settings` and payroll salary-component columns on employees.
+- Registration checkout/coupon/redemption tables and refund-related payment
+  columns.
+- Tenant Resend configuration columns on companies and
+  `outbound_email_logs`.
+- `transaction_event_attachments` and attachment metadata columns across
+  document/payment tables.
+- `purchase_invoice_payments.rounding_off_amount` and `payment_comment`;
+  `purchase_order_payments.rounding_off_amount` and `payment_comment`;
+  `receipts.payment_comment`; `customer_advances.payment_comment`.
+- Invoice advance application/payment functions and the draft-only edit
+  function from migrations `20261112`–`20261115`.
+- The `Rounding Off` expense account seeded/backfilled by `20261102`,
+  `20261107`, and the complete company account-default migration.
+- `approval_steps.company_id` and the hardened tenant policies from RBAC
+  migrations.
+
+Before transferring production, compare `information_schema.columns`,
+`pg_proc`, `pg_policies`, storage buckets/policies, and the migration history
+against the files in `supabase/migrations`. The repository’s `schema.sql` is a
+new-database baseline; migrations remain necessary for an existing database.
+
+For the current accounting and workflow interpretation, see
+`docs/00-Project-Context-and-Transfer-Guide.md` and
+`docs/Module-10-Operations-Procurement.md`.
+
 **Next:** Page/Route Inventory (companion document) enumerates every screen that reads/writes these tables.

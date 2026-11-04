@@ -215,4 +215,60 @@ Reuses the relevant `/admin/*` routes from §3, gated per the specific screens C
 
 ---
 
-**Next:** With schema + routes both mapped, remaining pre-build decisions are in the "let's discuss a few things" queue you mentioned — happy to go through those whenever you're ready.
+## 7. Current implementation audit — 2026-11-04
+
+The original route inventory predates several implemented routes. The following
+routes are present in `src/app` and must be included in transfer and smoke-test
+coverage:
+
+### Public and platform routes
+
+`/about-us`, `/contact-us`, `/health`, `/pricing`, `/privacy`, `/terms`,
+`/forgot-password`, `/reset-password`, `/auth/callback`,
+`/register/payment/success`, `/register/pending`, `/print/delivery-challan/[id]`,
+`/payslip/print`, `/superadmin/audit-log`, `/superadmin/coupons`,
+`/superadmin/notifications`, `/superadmin/plans`, and SuperAdmin company detail/
+manage routes.
+
+### Current Company Admin routes
+
+`/admin/branding`, `/admin/email-settings`, `/admin/notification-settings`,
+`/admin/notifications`, `/admin/payroll`, `/admin/projects`,
+`/admin/permission-templates`, `/admin/account-heads`, `/admin/reports`,
+plus the employee, department, title, leave type, holiday, approval, and
+expense-category routes listed earlier in this document.
+
+### Current employee routes
+
+`/app/leads`, `/app/dcr/create`, `/app/dcr/daily`, `/app/dcr/range`,
+`/app/dcr/bulk-upload`, `/app/dcr/[leadId]`, `/app/payroll`,
+`/app/payroll/print`, `/app/finance/invoices/[id]/delivery-challan`,
+`/app/finance/invoices/[id]/edit`, `/app/finance/purchase-invoices/[id]/edit`,
+`/app/finance/receive-payments`, `/app/finance/expense-claims/[id]`,
+`/app/finance/reports/invoices`, `/app/finance/reports/purchases`,
+`/app/finance/reports/account/[id]`, and the current quotation, PO, sales-order,
+bank-import, salary, ad-hoc, transaction, and payment route families.
+
+### API route inventory
+
+The API surface is the security and integration contract. The complete source
+inventory is under `src/app/api`; notable groups are:
+
+- `api/auth`, `api/register`, `api/webhooks/razorpay`, `api/health`.
+- `api/admin/companies`, `api/admin/employees`, `api/admin/payroll`,
+  `api/admin/projects`, `api/admin/permission-templates`, `api/admin/plans`.
+- `api/app/attendance`, `api/app/leave`, `api/app/expenses`,
+  `api/app/approvals`, `api/app/timesheet`, `api/app/dcr`, `api/app/directory`.
+- `api/app/finance/customers`, `vendors`, `po`, `quotations`, `sales-orders`,
+  `invoices`, `purchase-invoices`, `receive-payments`, `receipts`,
+  `customer-advances`, `bank-import`, `salary`, `expense-claims`,
+  `ledger-entries`, and finance settings.
+- `api/cron/dcr-reminders` and `api/cron/timesheet-reminders`.
+
+Run `find src/app/api -type f -name route.ts | sort` on the destination machine
+when adding a route; update this document and the relevant module document in
+the same change.
+
+The original “scaffolded” labels in earlier sections are historical. Use the
+current source and `docs/00-Project-Context-and-Transfer-Guide.md` to determine
+whether a route is implemented, and verify live behavior separately.

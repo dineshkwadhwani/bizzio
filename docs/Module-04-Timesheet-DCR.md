@@ -16,7 +16,9 @@ Despite the name "Weekly," the actual cadence is **monthly submission** with ent
 ### 1.2 Entry Fields (per row)
 - Date
 - Hours
-- Task / Project — **free text** (no admin-maintained catalog)
+- Task / Project — selected from the Company Admin’s Projects master; legacy
+  rows may remain without a project because `timesheet_entries.project_id` is
+  nullable for backward compatibility
 - Notes — auto-populated from that day's Attendance check-in/out comment (Module 3 §1.1), editable/appendable by the employee
 
 ### 1.3 Entry Rules
@@ -42,7 +44,7 @@ Despite the name "Weekly," the actual cadence is **monthly submission** with ent
   `submit_dcr`. DCR is the sales employee's activity log; there is no separate
   hours entry.
 
-### 2.2 Data Model (proposed — please confirm)
+### 2.2 Data Model (historical design; current implementation in §4)
 Rather than one throwaway row per day, a DCR entry is modeled as a **lead/customer record that persists and accumulates history** across multiple interactions over time:
 
 - **Lead/Customer record** (one per customer/prospect the salesperson is tracking):
@@ -81,7 +83,27 @@ does not automatically grant report visibility.
 
 ---
 
-## 4. Confirmed Decisions Log
+## 4. Current implementation audit — 2026-11-04
+
+Projects are implemented and are not merely proposed. Company Admin creates
+them at `/admin/projects` with project name, customer or internal-company
+option, start date, optional end date, and optional project manager. Employees
+select an active project in timesheets. Leads can also reference the same
+Projects master; there is no separate lead-project table.
+
+DCR is now a separate Sales menu workflow from Leads. Leads support single and
+bulk creation, product/project selection, contact person/phone, status and
+next-follow-up date. DCR captures the interaction itself, supports multiple
+interactions for a day, and has its own bulk-upload/create/report routes. The
+lead import template must not include interaction columns such as call date,
+status, or next follow-up unless the current upload screen explicitly requires
+them; those are maintained in their respective workflows.
+
+The current access model requires the DCR module, Sales capability, and the
+specific `manage_leads`, `submit_dcr`, `view_all_leads`, or report permission
+as appropriate.
+
+## 5. Confirmed Decisions Log
 
 1. **DCR data model** — persistent Lead/Customer record with an append-only interaction/comment history (not a flat daily-only log).
 2. **DCR missed-submission reminder** — same pattern as Timesheet: sent to Employee, copied to Manager.

@@ -1,6 +1,13 @@
 # Bizzio Online — Current Implementation Context
 
-Last updated: 2026-09-25
+Last updated: 2026-11-04
+
+For the full current handoff, read `docs/00-Project-Context-and-Transfer-Guide.md`,
+`docs/Module-08-Payroll.md`, `docs/Module-09-Sales-CRM-Leads-DCR.md`,
+`docs/Module-10-Operations-Procurement.md`, `docs/Module-11-Email-Notifications-and-Audit.md`,
+`docs/Module-12-Platform-Operations-Deployment.md`, and
+`docs/Module-13-Current-Migration-Ledger.md`. This file retains the accounting
+context below for compatibility with existing agent workflows.
 
 ## Product/accounting model
 
@@ -201,6 +208,14 @@ The first two dates were inferred from their “8th June” invoice titles and s
 - Shared navigation and module visibility: `src/app/app/layout.tsx` and `src/components/layout/DashboardShell.tsx`.
 - RBAC administration: `src/app/admin/permission-templates/` and employee create/edit screens.
 
+Additional current surfaces:
+
+- Payroll: `src/lib/payroll.ts`, `src/app/admin/payroll/`, `src/app/app/payroll/`, `src/app/api/admin/payroll/config/`, `src/app/api/app/finance/salary/`.
+- Leads/DCR: `src/app/app/leads/`, `src/app/app/dcr/`, `src/app/api/app/dcr/`, `src/app/api/admin/projects/`.
+- Tenant email and logs: `src/lib/resend.ts`, `src/lib/email-log.ts`, `src/app/admin/email-settings/`, `src/app/api/app/finance/*/send-email/`.
+- Registration/payment/refund: `src/lib/razorpay.ts`, `src/lib/registration-payment.ts`, `src/app/api/register/`, `src/app/api/webhooks/razorpay/`, `src/app/api/admin/companies/`.
+- Invoice advances: `src/app/api/app/finance/invoices/[id]/advance-payment/`, `src/app/app/finance/invoices/[id]/page.tsx`, migrations `20261112`–`20261115`.
+
 ## Authentication/sidebar identity
 
 The shared `DashboardShell` receives the authenticated identity server-side for employee, root employee, company-admin, and superadmin layouts. This prevents the logged-in user card from disappearing while the client-side lookup is loading or restricted.
@@ -214,3 +229,11 @@ The local workspace contains this fix, but `bizzio.online` must be redeployed be
 - Invoice, advance, payment, reporting, and sidebar identity changes are implemented in the local workspace.
 - The RBAC P0-P3 migrations listed above have been applied to the current Supabase database.
 - The latest application code must still be deployed before production browser sessions show all behavior changes; production smoke tests should cover each package, capability, hierarchy level, report permission, approval path, and cross-company boundary.
+
+## Transfer note
+
+The repository contains later migration files than this document’s original
+2026-09-25 snapshot. Treat the migration ledger and transfer guide as the
+current source for handoff. Confirm live Supabase migration state, environment
+secrets, tenant email configuration, Razorpay webhook, and Vercel deployment
+before making production claims.

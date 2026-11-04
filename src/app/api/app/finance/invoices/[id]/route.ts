@@ -82,7 +82,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     const [{ data: advanceApplications, error: advanceApplicationError }, { data: receipt }] = await Promise.all([
       supabase
       .from("customer_advance_applications")
-      .select("id, advance_id, amount, journal_id, created_at, advance:customer_advances(id, amount, applied_amount, reference_number, received_at)")
+      .select("id, advance_id, amount, journal_id, created_at, advance:customer_advances(id, amount, applied_amount, reference_number, received_at, payment_mode, payment_comment)")
       .eq("company_id", guard.employee.company_id)
       .eq("invoice_id", params.id)
       .order("created_at", { ascending: true }),

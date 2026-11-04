@@ -28,10 +28,11 @@ Four cards/tiles, each with icon + title + 2-3 line description:
 
 ### 1.4 Secondary sections (standard SaaS landing structure)
 - "How it works" — 3-4 step visual (Register → Get Approved → Configure → Go Live)
-- **Pricing teaser** — two cards:
-  - **Basic** — badge "FREE" (struck-through original price ₹1999/year), includes: Attendance Tracking, Daily Reporting (DCR/Timesheet), Expense Reimbursement
-  - **Pro** — ₹1999/year (struck-through original ₹4999/year, "Offer" badge), includes: everything in Basic **+ Accounting module** (Vendors, Customers, PO, Invoicing, Ledgers, Balance Sheet & P&L)
-  - Both cards link to a fuller Pricing section/page; copy should note "More features coming to Pro"
+- **Pricing teaser** — four package cards: **Basic**, **Advanced**, **Pro**, and
+  **ProMax**. Feature bundles and prices must come from the active
+  `subscription_plans` rows rather than being duplicated as stale marketing
+  constants. The current catalog is documented in `RBAC-Operations.md` and the
+  current transfer guide.
 - Testimonial/trust placeholder section (can be empty/placeholder copy for v1 launch)
 - Final CTA banner — "Ready to streamline your operations? Register your company today."
 
@@ -192,6 +193,23 @@ Pending → (SuperAdmin Approves)
 ---
 
 ## 7. Module Status: Locked ✅
+
+## 8. Current implementation audit — 2026-11-04
+
+The current platform has four package records rather than the original two-card
+pricing draft: Basic, Advanced, Pro, and ProMax. The source and live database
+must agree on names, prices, feature bundles, active status, and landing-page
+display. Registration supports coupons/checkout and paid registration approval;
+payment does not itself activate the company.
+
+If approval is rejected after payment, the registration refund path must be
+used and the Terms and Conditions must state that payment does not itself grant
+access, approval is discretionary, and an eligible rejected registration is
+refunded according to the published policy.
+
+Registration protection also includes Cloudflare Turnstile configuration. The
+pending page should say: “Your registration approval is pending. Please check
+again in 24 hours.” It should not imply that the applicant should re-register.
 
 All open items resolved, including the full Registration → Approval → Activation loop (Basic instant-activation, Pro via Razorpay payment) and SuperAdmin seeding. This module (Landing Page, Login, Registration, Approval, Forgot Password) is considered final for v1.
 

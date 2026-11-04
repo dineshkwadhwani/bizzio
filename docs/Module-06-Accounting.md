@@ -18,6 +18,16 @@ On company activation, a **starter Chart of Accounts is auto-seeded** (same patt
 
 Company Admin can rename, deactivate, or add to this list at any time.
 
+### 1.1.1 Current seeded accounts
+
+The current company-default seed/backfill also includes `Accounts Receivable`,
+`Paid GST`, `TDS Receivable`, `Vendor Advances`, `Customer Advances`,
+`Employee Reimbursement Payable`, `TDS Payable`, `Opening Balance Equity`,
+`Purchases`, `Sales Discounts`, `Cost of Goods Sold`, and `Rounding Off`.
+Customer/vendor/employee party accounts remain entity-specific and are created
+by their triggers. See `20261032_complete_company_account_defaults.sql` and
+`20261107_backfill_rounding_off_account.sql`.
+
 ### 1.2 Governance — Admin-Only Creation, Finance Can Request
 - **Only Company Admin can create/edit account heads.** Finance employees cannot add heads directly.
 - A Finance employee can submit a **"Request New Account Head"** (proposed name + Type: Asset/Liability/Equity/Income/Expense + reason) — this lands in Company Admin's queue.
@@ -259,6 +269,42 @@ Based on the sample statement format shared, the importer expects these columns 
 ---
 
 ## 13. Confirmed Decisions Log
+
+## 14. Current implementation audit — 2026-11-04
+
+The accounting implementation now includes atomic document operations for
+invoice/PO/purchase-invoice edits, payment edits, customer-advance application
+replacement, and guarded transaction deletion. Do not reintroduce separate
+multi-step client writes for these operations without preserving the same
+transaction boundary.
+
+### Date semantics
+
+The invoice or purchase-invoice journal is dated on the document date. A later
+customer receipt, vendor payment, or expense reimbursement is dated on the
+actual settlement date captured on that payment row. This prevents an invoice
+issued on one day from changing bank statement history on another day.
+
+### Sales invoice advances
+
+Draft sales invoices can record an advance receipt with amount, payment mode,
+advance date, reference, and comment. The initial receipt posts Bank/Cash
+against Customer Advances. The application is posted when the draft is
+reviewed/issued. Draft advance receipts are editable through the atomic
+`edit_invoice_advance_payment_atomic` function; after posting they are locked
+by workflow rules. Email preview supports full and adjusted invoice views,
+where adjusted view shows advance applied and balance due.
+
+### Payment rounding and comments
+
+Purchase invoice and purchase order payments support multiple payment rows,
+payment comments, attachments, and a final rounding adjustment. The rounding
+field is displayed but disabled when calculated by the UI. Positive and
+negative rounding must reconcile the settlement; the dedicated `Rounding Off`
+expense head is seeded for every active company.
+
+Use `docs/Module-10-Operations-Procurement.md` for current operations,
+procurement, document-email, delivery-challan, and payment route details.
 
 1. **Sales Order IS emailed to the customer** — same Review → manual Send pattern as PO/Quotation/Invoice.
 2. **Payment via Receipt entity** — a Receipt is created against an Invoice (capturing Payment Mode + reference); it validates settlement amounts and triggers the ledger postings (§6.3).

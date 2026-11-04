@@ -234,7 +234,42 @@ export async function GET(request: Request) {
         "gst_payment",
       ]);
     if (journalId) entriesQuery = entriesQuery.eq("journal_id", journalId);
-    const { data, error } = await entriesQuery;
+    let { data, error } = await entriesQuery;
+
+    // Expense payments are represented by two journals. The report groups
+    // them as one event, so the edit screen must load both journals and all
+    // expense lines rather than only the selected journal.
+    if (
+      !error &&
+      journalId &&
+      data?.some((line: any) => line.source_type === "expense_claim")
+    ) {
+      const { data: expensePayment } = await supabase
+        .from("expense_payments")
+        .select("journal_id, reimbursement_journal_id")
+        .eq("company_id", companyId)
+        .or(
+          `journal_id.eq.${journalId},reimbursement_journal_id.eq.${journalId}`,
+        )
+        .maybeSingle();
+      const expenseJournalIds = [
+        expensePayment?.journal_id,
+        expensePayment?.reimbursement_journal_id,
+      ].filter(Boolean);
+      if (expenseJournalIds.length > 1) {
+        const completeResult = await supabase
+          .from("ledger_entries")
+          .select(
+            "*, account_head:account_heads(id, name, type, is_party_account, party_type)",
+          )
+          .eq("company_id", companyId)
+          .in("journal_id", expenseJournalIds)
+          .order("entry_date", { ascending: false })
+          .order("created_at", { ascending: false });
+        data = completeResult.data;
+        error = completeResult.error;
+      }
+    }
 
     if (error)
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -384,6 +419,100 @@ export async function PATCH(request: Request) {
           { status: 403 },
         );
       }
+    }
+
+    const isExpensePayment = lines.every(
+      (line: any) => line.source_type === "expense_claim",
+    );
+    if (isExpensePayment) {
+      if (toggles.edit_transactions !== true)
+        return NextResponse.json(
+          { error: "Edit Transactions permission is required." },
+          { status: 403 },
+        );
+      const parsedExpense = ReceiptEditSchema.safeParse(body);
+      if (!parsedExpense.success)
+        return NextResponse.json(
+          {
+            error: "A valid payment date and transaction details are required.",
+          },
+          { status: 400 },
+        );
+
+      const { data: expensePayment } = await supabase
+        .from("expense_payments")
+        .select(
+          "id, journal_id, reimbursement_journal_id, transaction_event_id",
+        )
+        .eq("company_id", companyId)
+        .or(
+          `journal_id.eq.${journalId},reimbursement_journal_id.eq.${journalId}`,
+        )
+        .maybeSingle();
+      if (!expensePayment)
+        return NextResponse.json(
+          { error: "The expense payment could not be found." },
+          { status: 404 },
+        );
+
+      const journalIds = [
+        expensePayment.journal_id,
+        expensePayment.reimbursement_journal_id,
+      ].filter(Boolean);
+      const common = {
+        entry_date: parsedExpense.data.entry_date,
+        reference_number: parsedExpense.data.reference_number?.trim() || null,
+        description: (
+          parsedExpense.data.description?.trim() ||
+          "Expense claim reimbursement"
+        ).slice(0, 255),
+        notes: parsedExpense.data.notes?.trim() || null,
+        attachment_path: parsedExpense.data.attachment_path?.trim() || null,
+        attachment_name: parsedExpense.data.attachment_name?.trim() || null,
+      };
+      const { error: updateError } = await supabase
+        .from("ledger_entries")
+        .update(common)
+        .eq("company_id", companyId)
+        .in("journal_id", journalIds);
+      if (updateError)
+        return NextResponse.json(
+          { error: updateError.message },
+          { status: 500 },
+        );
+
+      const { error: paymentError } = await supabase
+        .from("expense_payments")
+        .update({
+          paid_at: `${parsedExpense.data.entry_date}T00:00:00.000Z`,
+          reference_number: common.reference_number,
+          notes: common.notes,
+        })
+        .eq("id", expensePayment.id)
+        .eq("company_id", companyId);
+      if (paymentError)
+        return NextResponse.json(
+          { error: paymentError.message },
+          { status: 500 },
+        );
+
+      if (expensePayment.transaction_event_id) {
+        const { error: eventError } = await supabase
+          .from("transaction_events")
+          .update({
+            event_date: parsedExpense.data.entry_date,
+            reference_number: common.reference_number,
+            description: common.description,
+          })
+          .eq("id", expensePayment.transaction_event_id)
+          .eq("company_id", companyId);
+        if (eventError)
+          return NextResponse.json(
+            { error: eventError.message },
+            { status: 500 },
+          );
+      }
+      return NextResponse.json({ success: true });
     }
 
     // A document can be added to any existing journal without changing its

@@ -87,7 +87,7 @@ they're the most implementation-ready references.
   defined once in `globals.css` — use them, don't re-derive Tailwind classes
   for the same patterns.
 
-## What's fully wired vs scaffolded
+## What's fully wired vs historical scaffolded notes
 
 **Fully working** (study these as the reference pattern before building anything new):
 - Auth: login, forgot/reset password, registration with live plan selection
@@ -101,14 +101,19 @@ they're the most implementation-ready references.
   self-service profile, expense claim submission (multi-line-item, category-driven approval depth)
 - Health check page hitting Supabase/Resend/Razorpay live
 
-**Scaffolded (`ScaffoldNotice` placeholder, routed + laid out, spec-linked, no data wiring yet)**:
-- Timesheet, DCR, all of `/app/finance/*` (Vendor/Customer/PO/Quotation/SO/Invoice/Receipt/
-  Bank Import/Salary/Ledger reports), most Reports screens
-- SuperAdmin "Manage as Admin" mode and Audit Log writing (the log *reads* work,
-  nothing writes to `audit_logs` yet)
-- Document upload UI (Employee Documents, profile photo, expense receipts) —
-  storage buckets + RLS policies exist in `schema.sql`, just no upload widget yet
+The list above is the historical baseline and should not be used to conclude
+that current modules are empty. Timesheet, DCR, Payroll, Leads, Projects,
+Finance document cycles, payments, advances, reports, email logging, and
+delivery challans now have routes and data/API implementations. Read the
+current module documents and source before classifying a screen as scaffolded.
 
-When picking up a scaffolded module, copy the pattern from the closest fully-wired
-equivalent (e.g., build Timesheet off the Expense Claim submission flow; build
-Vendor Master off the Employee create flow's "insert + redirect" shape).
+When picking up any remaining incomplete behavior, copy the nearest current
+implementation pattern and update the corresponding module document in the
+same change.
+
+## Current audit reference
+
+The authoritative transfer snapshot is `docs/00-Project-Context-and-Transfer-Guide.md`.
+The current module map is `docs/Module-08-Payroll.md` through
+`docs/Module-13-Current-Migration-Ledger.md`. The repository’s migration files
+are source artifacts; verify applied state in the destination Supabase project.

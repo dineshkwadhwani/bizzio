@@ -5,9 +5,10 @@ Reporting / Timesheets, Expense Reimbursement, and GST-ready Accounting — in
 one place. Built with Next.js 14 (App Router), Supabase (Postgres + Auth +
 Storage + RLS), Resend, and Razorpay.
 
-**Full requirements are in [`/docs`](./docs)** — read
+**Full requirements and the current implementation handoff are in [`/docs`](./docs)** — read
 [`docs/SME-Platform-Requirements-Spec-v1.md`](./docs/SME-Platform-Requirements-Spec-v1.md)
-first, then the `Module-0X-*.md` files for each area. If you're using GitHub
+first, then [`docs/00-Project-Context-and-Transfer-Guide.md`](./docs/00-Project-Context-and-Transfer-Guide.md)
+and the module files for the current implementation. If you're using GitHub
 Copilot, it already has [`.github/copilot-instructions.md`](./.github/copilot-instructions.md)
 pointing it at these docs and the established code patterns.
 
@@ -15,17 +16,15 @@ pointing it at these docs and the established code patterns.
 
 - **Complete database schema** (`supabase/schema.sql`) — every table, enum,
   RLS policy, and auto-seeding trigger from the spec, ready to run.
-- **Fully working**: auth (login/register/forgot/reset), the company
-  registration→approval→activation loop (incl. Razorpay Pro-plan payment +
-  webhook), SuperAdmin company management, Company Admin employee/department/
-  leave-type/expense-category/chart-of-accounts management, and on the
-  Employee side: attendance check-in/out, leave apply + the full manager
-  approval chain, the team directory, self-service profile, and multi-line
-  expense claim submission.
-- **Scaffolded** (routed, laid out, spec-linked, not yet wired to data):
-  Timesheet, DCR, all of Finance (Vendor/Customer/PO/Quotation/SO/Invoice/
-  Bank Import), most reports, and SuperAdmin's "Manage as Admin" mode. Each
-  scaffolded screen shows exactly which doc section defines its behavior.
+- **Implemented areas**: auth and registration approval/payment/refund flows,
+  SuperAdmin and Company Admin consoles, employee/department/permission setup,
+  attendance/leave/approvals, expenses, payroll, projects/timesheets, Leads/DCR,
+  vendors/customers, quotations, sales and purchase orders/invoices, payments,
+  advances, GST-ready journals, bank import, reports, tenant email configuration,
+  document email logging, and delivery challans.
+- Some screens and edge cases still require production smoke testing. The docs
+  distinguish source implementation from live database/deployment state; do not
+  infer that a migration is applied merely because its file exists.
 - **A health check page** (`/health`) that live-pings Supabase, Resend, and
   Razorpay so you can verify your `.env.local` is wired correctly before
   building further.
@@ -40,10 +39,10 @@ pointing it at these docs and the established code patterns.
 ## 2. Set up the database
 
 1. Open your Supabase project → SQL Editor.
-2. Paste the entire contents of [`supabase/schema.sql`](./supabase/schema.sql) and run it.
-   This creates every table, enum, RLS policy, seeds the two subscription
-   plans (Basic/Pro), and sets up storage buckets.
-3. That's it for schema — no separate migration tool is used in v1.
+2. For a new database, run [`supabase/schema.sql`](./supabase/schema.sql).
+3. For an existing database, apply every unapplied file in
+   `supabase/migrations/` in filename order. Keep a record of the migration
+   state in the target Supabase project; do not edit already-applied files.
 
 ## 3. Configure environment variables
 
@@ -110,14 +109,15 @@ src/
     supabase/               client.ts (browser), server.ts (SSR + admin), middleware.ts
     resend.ts, razorpay.ts, auth-guard.ts, permissions.ts, utils.ts
 supabase/schema.sql        The entire database, one file
-docs/                       All 10 spec documents — the source of truth
+docs/                       Product specs, current module docs, migration ledger,
+                            and transfer/deployment runbook
 scripts/seed-superadmin.ts
 middleware.ts               Route protection (auth + role guards)
 ```
 
 ## Notes on scope
 
-This is a comprehensive starting point, not a finished product — see
-`.github/copilot-instructions.md`'s "What's fully wired vs scaffolded"
-section for the honest breakdown of what to build next, in what order, and
-which existing file to pattern-match from.
+This is an actively developed product. For the honest current implementation
+state, migration sequence, transfer steps, and remaining verification work,
+read [`docs/00-Project-Context-and-Transfer-Guide.md`](./docs/00-Project-Context-and-Transfer-Guide.md)
+and [`docs/Module-12-Platform-Operations-Deployment.md`](./docs/Module-12-Platform-Operations-Deployment.md).

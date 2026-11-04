@@ -9,7 +9,7 @@ import { buildInvoicePdf } from "@/lib/invoice-pdf";
 
 const NOTIFICATION_TYPE = "sales_invoice_email_send";
 const REPLY_TO = "operations@tracksoftsolutions.com";
-const SendSchema = z.object({ sendCopy: z.boolean().default(false) });
+const SendSchema = z.object({ sendCopy: z.boolean().default(false), invoiceVariant: z.enum(["full", "adjusted"]).default("full") });
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
   try {
@@ -21,15 +21,17 @@ export async function POST(request: Request, { params }: { params: { id: string 
     }
 
     const supabase = createClient();
-    const [{ data: invoice, error: invoiceError }, { data: lineItems, error: lineError }, { data: company, error: companyError }] = await Promise.all([
-      supabase.from("invoices").select("id, title, invoice_number, invoice_date, customer:customers(id, name, contact_person, contact_email)").eq("id", params.id).eq("company_id", guard.employee.company_id).single(),
+    const [{ data: invoice, error: invoiceError }, { data: lineItems, error: lineError }, { data: company, error: companyError }, { data: advanceApplications, error: advanceError }] = await Promise.all([
+      supabase.from("invoices").select("id, title, invoice_number, invoice_date, total_amount, customer:customers(id, name, contact_person, contact_email)").eq("id", params.id).eq("company_id", guard.employee.company_id).single(),
       supabase.from("invoice_line_items").select("description, qty, rate, gst_percent, cgst_amount, sgst_amount, igst_amount, line_total").eq("invoice_id", params.id).eq("company_id", guard.employee.company_id).order("id", { ascending: true }),
-      supabase.from("companies").select("name, logo_url, resend_enabled, resend_api_key_encrypted, resend_from_name, resend_from_email, resend_reply_to, resend_domain_verified").eq("id", guard.employee.company_id).single()
+      supabase.from("companies").select("name, logo_url, resend_enabled, resend_api_key_encrypted, resend_from_name, resend_from_email, resend_reply_to, resend_domain_verified").eq("id", guard.employee.company_id).single(),
+      supabase.from("customer_advance_applications").select("amount, journal_id").eq("company_id", guard.employee.company_id).eq("invoice_id", params.id)
     ]);
 
     if (invoiceError || !invoice) return NextResponse.json({ error: "Sales invoice not found." }, { status: 404 });
     if (lineError || !lineItems) return NextResponse.json({ error: "Could not load sales invoice line items." }, { status: 500 });
     if (companyError || !company) return NextResponse.json({ error: "Company not found." }, { status: 404 });
+    if (advanceError) return NextResponse.json({ error: advanceError.message }, { status: 500 });
 
     const customer = Array.isArray(invoice.customer) ? invoice.customer[0] : invoice.customer;
     if (!customer?.contact_email) return NextResponse.json({ error: "The customer does not have a contact email address." }, { status: 400 });
@@ -40,6 +42,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
       igst: acc.igst + Number(line.igst_amount ?? 0),
       total: acc.total + Number(line.line_total ?? 0)
     }), { base: 0, cgst: 0, sgst: 0, igst: 0, total: 0 });
+    const advanceApplied = (advanceApplications || []).reduce((sum: number, application: any) => sum + Number(application.amount || 0), 0);
+    if (parsed.data.invoiceVariant === "adjusted" && advanceApplied <= 0) return NextResponse.json({ error: "No advance has been applied to this invoice." }, { status: 400 });
+    const displayedTotal = parsed.data.invoiceVariant === "adjusted" ? Math.max(0, totals.total - advanceApplied) : totals.total;
     const template = emailTemplates.salesInvoice({
       companyName: company.name,
       logoUrl: company.logo_url,
@@ -52,7 +57,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
       cgstTotal: totals.cgst,
       sgstTotal: totals.sgst,
       igstTotal: totals.igst,
-      grandTotal: totals.total
+      grandTotal: displayedTotal,
+      advanceApplied: parsed.data.invoiceVariant === "adjusted" ? advanceApplied : undefined,
+      balanceDue: displayedTotal
     });
     const invoicePdf = buildInvoicePdf({
       companyName: company.name,
@@ -69,13 +76,15 @@ export async function POST(request: Request, { params }: { params: { id: string 
       })),
       baseTotal: totals.base,
       gstTotal: totals.cgst + totals.sgst + totals.igst,
-      grandTotal: totals.total
+      grandTotal: displayedTotal,
+      advanceApplied: parsed.data.invoiceVariant === "adjusted" ? advanceApplied : undefined,
+      balanceDue: displayedTotal
     });
     const result = await sendLoggedTenantEmail(company, {
       to: customer.contact_email,
       bcc: parsed.data.sendCopy && guard.user.email ? [guard.user.email] : undefined,
       replyTo: REPLY_TO,
-      attachments: [{ filename: `${invoice.invoice_number}.pdf`, content: invoicePdf }],
+      attachments: [{ filename: `${invoice.invoice_number}${parsed.data.invoiceVariant === "adjusted" ? "-adjusted" : ""}.pdf`, content: invoicePdf }],
       ...template
     }, {
       companyId: guard.employee.company_id,

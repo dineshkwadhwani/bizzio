@@ -339,9 +339,13 @@ export default function PurchaseInvoiceDetailPage() {
                               0,
                               balance - alreadySettled,
                             );
+                            const difference = enteredAmount - lineBalance;
                             const automaticRounding =
-                              enteredAmount > lineBalance
-                                ? (enteredAmount - lineBalance).toFixed(2)
+                              enteredAmount > lineBalance ||
+                              (enteredAmount > 0 &&
+                                difference < 0 &&
+                                Math.abs(difference) <= 10)
+                                ? difference.toFixed(2)
                                 : "0";
                             return current.map((item) =>
                               item.id === line.id
@@ -396,7 +400,7 @@ export default function PurchaseInvoiceDetailPage() {
                       </select>
                     </label>
                     <label className="block">
-                      <span className="label">Paid date</span>
+                      <span className="label">Payment recorded date</span>
                       <input
                         className="input mt-1 w-full"
                         type="date"
@@ -411,6 +415,10 @@ export default function PurchaseInvoiceDetailPage() {
                           )
                         }
                       />
+                      <p className="mt-1 text-xs text-ink-500">
+                        The invoice is posted on its invoice date; the bank or
+                        cash payment is posted on this date.
+                      </p>
                     </label>
                     <label className="block md:col-span-2">
                       <span className="label">Reference</span>
