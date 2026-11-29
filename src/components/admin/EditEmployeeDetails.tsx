@@ -20,13 +20,6 @@ export function EditEmployeeDetails({ employee, payrollSettings, departments, ti
     reporting_manager_id: employee.reporting_manager_id ?? "",
     status: employee.status
     ,hierarchy_role: employee.hierarchy_role ?? (employee.reporting_manager_id ? (employee.is_director ? "director" : employee.is_manager ? "manager" : "employee") : "ceo")
-    ,is_finance: employee.is_finance
-    ,finance_scope: employee.finance_scope ?? "department"
-    ,is_hr: employee.is_hr
-    ,is_software_engineer: employee.is_software_engineer
-    ,is_sales: employee.is_sales
-    ,is_operations: employee.is_operations ?? false
-    ,is_support: employee.is_support ?? false
     ,salary_basic: String(employee.salary_basic ?? 0), salary_hra: String(employee.salary_hra ?? 0), salary_bonus: String(employee.salary_bonus ?? 0), salary_special_allowance: String(employee.salary_special_allowance ?? 0), salary_other_allowance: String(employee.salary_other_allowance ?? 0), salary_tax_deduction: String(employee.salary_tax_deduction ?? 0), salary_professional_tax: String(employee.salary_professional_tax ?? 0), salary_other_deductions: String(employee.salary_other_deductions ?? 0), salary_tds: String(employee.salary_tds ?? 0)
   });
   const [saving, setSaving] = useState(false);
@@ -45,18 +38,11 @@ export function EditEmployeeDetails({ employee, payrollSettings, departments, ti
         ...form,
         date_of_joining: form.date_of_joining || null,
         department_id: form.department_id || null,
-        title_id: form.title_id || null,
+        title_id: form.title_id,
         reporting_manager_id: form.reporting_manager_id || null
         ,hierarchy_role: form.hierarchy_role
         ,is_manager: form.hierarchy_role === "manager" || form.hierarchy_role === "director"
         ,is_director: form.hierarchy_role === "director"
-        ,is_finance: form.is_finance
-        ,finance_scope: form.is_finance ? form.finance_scope : null
-        ,is_hr: form.is_hr
-        ,is_software_engineer: form.is_software_engineer
-        ,is_sales: form.is_sales
-        ,is_operations: form.is_operations
-        ,is_support: form.is_support
         ,salary_basic: Number(form.salary_basic || 0)
         ,salary_hra: Number(form.salary_hra || 0)
         ,salary_bonus: Number(form.salary_bonus || 0)
@@ -81,8 +67,8 @@ export function EditEmployeeDetails({ employee, payrollSettings, departments, ti
     <form onSubmit={save} className="card mt-6 space-y-4">
       <h2 className="font-semibold text-ink-900">Editable Details</h2>
       <div>
-        <p className="label">Hierarchy role and capability flags</p>
-        <p className="mb-3 text-xs text-ink-500">These flags control which areas of Bizzio this employee can access.</p>
+        <p className="label">Hierarchy role</p>
+        <p className="mb-3 text-xs text-ink-500">Which modules this person can use comes from the permission template of their title.</p>
         <div className="grid gap-3 sm:grid-cols-2 text-sm text-ink-700">
           <select className="input sm:col-span-2" value={form.hierarchy_role} onChange={(e) => setForm({ ...form, hierarchy_role: e.target.value })}>
             <option value="employee">Employee</option>
@@ -90,13 +76,6 @@ export function EditEmployeeDetails({ employee, payrollSettings, departments, ti
             <option value="director">Director</option>
             <option value="ceo">CEO</option>
           </select>
-          <label className="flex cursor-pointer items-center gap-2 rounded border border-ink-200 px-3 py-2"><input type="checkbox" checked={form.is_finance} onChange={(e) => setForm({ ...form, is_finance: e.target.checked })} /> Finance</label>
-          <label className="flex cursor-pointer items-center gap-2 rounded border border-ink-200 px-3 py-2"><input type="checkbox" checked={form.is_hr} onChange={(e) => setForm({ ...form, is_hr: e.target.checked })} /> HR</label>
-          <label className="flex cursor-pointer items-center gap-2 rounded border border-ink-200 px-3 py-2"><input type="checkbox" checked={form.is_software_engineer} onChange={(e) => setForm({ ...form, is_software_engineer: e.target.checked })} /> Software Engineer</label>
-          <label className="flex cursor-pointer items-center gap-2 rounded border border-ink-200 px-3 py-2"><input type="checkbox" checked={form.is_sales} onChange={(e) => setForm({ ...form, is_sales: e.target.checked })} /> Sales</label>
-          <label className="flex cursor-pointer items-center gap-2 rounded border border-ink-200 px-3 py-2"><input type="checkbox" checked={form.is_operations} onChange={(e) => setForm({ ...form, is_operations: e.target.checked })} /> Operations</label>
-          <label className="flex cursor-pointer items-center gap-2 rounded border border-ink-200 px-3 py-2"><input type="checkbox" checked={form.is_support} onChange={(e) => setForm({ ...form, is_support: e.target.checked })} /> Support</label>
-          {form.is_finance && <label className="sm:col-span-2"><span className="label">Finance scope</span><select className="input mt-1" value={form.finance_scope} onChange={(e) => setForm({ ...form, finance_scope: e.target.value })}><option value="department">Department</option><option value="company">Company</option></select></label>}
         </div>
       </div>
       <div>
@@ -124,8 +103,8 @@ export function EditEmployeeDetails({ employee, payrollSettings, departments, ti
         </div>
         <div>
           <label className="label" htmlFor="employee-title">Title</label>
-          <select id="employee-title" className="input" value={form.title_id} onChange={(e) => setForm({ ...form, title_id: e.target.value })}>
-            <option value="">— None —</option>
+          <select id="employee-title" className="input" required value={form.title_id} onChange={(e) => setForm({ ...form, title_id: e.target.value })}>
+            <option value="">Select a title</option>
             {titles.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
           </select>
         </div>

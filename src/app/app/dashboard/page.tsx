@@ -194,13 +194,15 @@ export default async function EmployeeDashboard() {
                 : "Checked out"}
           </p>
         </Link>
-        <ActionTile
-          href="/app/leave/new"
-          label="Apply for Leave"
-          description="Quick Action"
-          icon={CalendarDays}
-          tone="green"
-        />
+        {hasPermission(toggles, "apply_leave") && (
+          <ActionTile
+            href="/app/leave/new"
+            label="Apply for Leave"
+            description="Quick Action"
+            icon={CalendarDays}
+            tone="green"
+          />
+        )}
         {canFillTimesheet && (
           <ActionTile
             href="/app/timesheet"

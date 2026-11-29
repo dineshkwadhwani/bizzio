@@ -15,18 +15,10 @@ const EmployeeSchema = z.object({
   gender: z.string().optional(),
   date_of_joining: z.string().optional(),
   department_id: z.string().uuid().optional().nullable(),
-  title_id: z.string().uuid().optional().nullable(),
+  title_id: z.string().uuid({ message: "Choose a title for the employee." }),
   reporting_manager_id: z.string().uuid().optional().nullable(),
   is_root: z.boolean().optional(),
   hierarchy_role: z.enum(["employee", "manager", "director", "ceo"]).default("employee"),
-  is_finance: z.boolean().optional(),
-  finance_scope: z.enum(["department", "company"]).optional().nullable(),
-  is_hr: z.boolean().optional(),
-  is_software_engineer: z.boolean().optional(),
-  is_sales: z.boolean().optional(),
-  is_operations: z.boolean().optional(),
-  is_support: z.boolean().optional(),
-  hr_screens: z.array(z.string()).optional(),
   emergency_contact_name: z.string().optional(),
   emergency_contact_phone: z.string().optional(),
   bank_account_no: z.string().optional(),
@@ -157,7 +149,7 @@ export async function POST(request: Request) {
     );
   }
 
-  await writeAuditLog({ superadminUserId: guard.user.id, companyId: companyId!, actionType: "employee_created", entityType: "employee", entityId: employee.id, details: { hierarchy_role, capabilities: { is_finance: data.is_finance, is_hr: data.is_hr, is_software_engineer: data.is_software_engineer, is_sales: data.is_sales, is_operations: data.is_operations, is_support: data.is_support } } });
+  await writeAuditLog({ superadminUserId: guard.user.id, companyId: companyId!, actionType: "employee_created", entityType: "employee", entityId: employee.id, details: { hierarchy_role, capabilities: { is_finance: employee.is_finance, is_software_engineer: employee.is_software_engineer, is_sales: employee.is_sales, is_operations: employee.is_operations } } });
 
   return NextResponse.json({ employee });
 }

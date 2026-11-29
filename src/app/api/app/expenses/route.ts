@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireModule } from "@/lib/auth-guard";
+import { assertEmployeePermission, requireModule } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { notifyEmployeeById } from "@/lib/notifications";
 import { formatINR } from "@/lib/utils";
@@ -25,6 +25,7 @@ export async function POST(request: Request) {
   let guard;
   try {
     guard = await requireModule("expense");
+    await assertEmployeePermission(guard.supabase, guard.user.id, "raise_expense");
   } catch (res) {
     return res as Response;
   }

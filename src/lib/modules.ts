@@ -1,4 +1,4 @@
-import { PERMISSION_GROUPS, type CapabilityKey } from "./permissions";
+import { ALL_PERMISSION_KEYS, MODULE_ACCESS, PERMISSION_GROUPS, type CapabilityKey, type ModuleAccessKey } from "./permissions";
 
 /**
  * Module registry — the single source of truth for which product module owns
@@ -242,9 +242,7 @@ export const PERMISSION_MODULES: Record<PermissionKey, ModuleId> = {
   finance_adhoc_entries: "finance",
   finance_bank_import: "finance",
   finance_expense_claims: "finance",
-  finance_journal_entries: "finance",
   edit_transactions: "finance",
-  record_other_income: "finance",
   view_finance_journal_report: "finance",
   view_finance_transaction_report: "finance",
   view_finance_balance_sheet: "finance",
@@ -258,8 +256,6 @@ export const PERMISSION_MODULES: Record<PermissionKey, ModuleId> = {
   view_dcr_reports: "time_reporting",
   view_follow_up_reports: "operations",
   submit_timesheet: "time_reporting",
-  // Legacy: Support tickets are open to every user and need no permission.
-  support_access: "support",
 };
 
 /** Employee capability flags and the module each one belongs to. */
@@ -300,4 +296,36 @@ export function sortNavByModule<T extends { section?: string }>(items: T[]): T[]
     .map((item, index) => ({ item, index }))
     .sort((a, b) => rank(a.item.section) - rank(b.item.section) || a.index - b.index)
     .map(({ item }) => item);
+}
+
+/** The module each template access switch opens. */
+export const MODULE_ACCESS_MODULES: Record<ModuleAccessKey, ModuleId> = {
+  access_finance: "finance",
+  access_operations: "operations",
+  access_sales: "operations",
+  access_time_reporting: "time_reporting",
+};
+
+/** What every signed-in user gets without any permission; templates list these as read-only. */
+export const BASELINE_FEATURES: Partial<Record<ModuleId, string[]>> = {
+  platform: ["Dashboard and My Tasks", "Help"],
+  hrms: ["My profile", "Employee directory"],
+  insights: ["All Reports (lists the reports you hold)"],
+  notifications: ["Notification inbox"],
+  support: ["Raise and track support tickets"],
+};
+
+/** Every module with the permissions it owns and its baseline features, for the template screen. */
+export function permissionMatrix() {
+  const labels = new Map<string, string>(
+    PERMISSION_GROUPS.flatMap((group) => group.permissions.map(([key, label]) => [key, label] as [string, string])),
+  );
+  return MODULE_ORDER.map((id) => ({
+    id,
+    label: MODULES[id].label,
+    description: MODULES[id].description,
+    access: MODULE_ACCESS.filter((item) => MODULE_ACCESS_MODULES[item.key] === id).map(({ key, label }) => ({ key, label })),
+    permissions: ALL_PERMISSION_KEYS.filter((key) => PERMISSION_MODULES[key] === id).map((key) => ({ key, label: labels.get(key) ?? key })),
+    baseline: BASELINE_FEATURES[id] ?? [],
+  })).filter((group) => group.access.length > 0 || group.permissions.length > 0 || group.baseline.length > 0);
 }

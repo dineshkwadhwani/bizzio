@@ -47,9 +47,7 @@ export const PERMISSION_GROUPS = [
       ["finance_adhoc_entries", "Ad-hoc entries"],
       ["finance_bank_import", "Bank import"],
       ["finance_expense_claims", "Expense claims"],
-      ["finance_journal_entries", "Journal entries"],
       ["edit_transactions", "Edit transactions"],
-      ["record_other_income", "Record other income"],
     ],
   },
   {
@@ -73,15 +71,26 @@ export const PERMISSION_GROUPS = [
     area: "Time",
     permissions: [["submit_timesheet", "Submit timesheets"]],
   },
-  {
-    area: "Support",
-    permissions: [["support_access", "Support access"]],
-  },
 ] as const;
 
 export const ALL_PERMISSION_KEYS = PERMISSION_GROUPS.flatMap((group) =>
   group.permissions.map(([key]) => key),
 );
+
+/**
+ * Per-module switches in a Permission Template. They replace the capability
+ * checkboxes that used to be set on each employee: a title's template decides
+ * which modules its people can use. The database copies them onto the matching
+ * `employees.is_*` columns (see 20261117_template_module_access.sql) because
+ * SQL functions read those columns.
+ */
+export const MODULE_ACCESS = [
+  { key: "access_finance", column: "is_finance", label: "Can use Finance" },
+  { key: "access_operations", column: "is_operations", label: "Can use Operations (customers, vendors, purchase and sales documents)" },
+  { key: "access_sales", column: "is_sales", label: "Can use Sales (quotations, leads and DCR)" },
+  { key: "access_time_reporting", column: "is_software_engineer", label: "Can log timesheets" },
+] as const;
+export type ModuleAccessKey = (typeof MODULE_ACCESS)[number]["key"];
 
 export function completePermissionSet(
   toggles: Record<string, boolean> | null | undefined,
@@ -89,6 +98,7 @@ export function completePermissionSet(
   const completed: Record<string, boolean> = {};
   for (const key of ALL_PERMISSION_KEYS)
     completed[key] = toggles?.[key] === true;
+  for (const { key } of MODULE_ACCESS) completed[key] = toggles?.[key] === true;
   // Leave reports are available to employees by default, while remaining
   // configurable in permission templates (an explicit false still disables it).
   if (toggles?.view_leave_reports === undefined)
@@ -114,6 +124,10 @@ export function completePermissionSet(
     "generate_invoice",
     "finance_reports",
     "approve_pay_expenses",
+    // Retired: nothing ever checked these, so they could not grant anything.
+    "support_access",
+    "finance_journal_entries",
+    "record_other_income",
   ])
     delete cleaned[key];
   return { ...completed, ...cleaned };

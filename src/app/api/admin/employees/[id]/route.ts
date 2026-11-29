@@ -9,17 +9,10 @@ const UpdateSchema = z.object({
   date_of_joining: z.string().date().nullable().optional(),
   employee_type: z.enum(["permanent", "contractor"]).optional(),
   department_id: z.string().uuid().nullable().optional(),
-  title_id: z.string().uuid().nullable().optional(),
+  title_id: z.string().uuid({ message: "An employee must have a title." }).optional(),
   reporting_manager_id: z.string().uuid().nullable().optional(),
   status: z.enum(["active", "left"])
   ,hierarchy_role: z.enum(["employee", "manager", "director", "ceo"]).optional()
-  ,is_finance: z.boolean().optional()
-  ,finance_scope: z.enum(["department", "company"]).nullable().optional()
-  ,is_hr: z.boolean().optional()
-  ,is_software_engineer: z.boolean().optional()
-  ,is_sales: z.boolean().optional()
-  ,is_operations: z.boolean().optional()
-  ,is_support: z.boolean().optional()
   ,salary_basic: z.number().nonnegative().optional()
   ,salary_hra: z.number().nonnegative().optional()
   ,salary_bonus: z.number().nonnegative().optional()

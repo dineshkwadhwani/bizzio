@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth-guard";
+import { requireEmployeePermission } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
   let guard;
   try {
-    guard = await requireRole("employee");
+    guard = await requireEmployeePermission("mark_attendance");
   } catch (res) {
     return res as Response;
   }

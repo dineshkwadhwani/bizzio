@@ -19,8 +19,8 @@ export default function NewEmployeePage() {
   const [form, setForm] = useState({
     name: "", email: "", employee_type: "permanent", phone: "", dob: "", gender: "", date_of_joining: "",
     department_id: "", title_id: "", reporting_manager_id: "", is_root: false,
-    hierarchy_role: "employee", is_finance: false, finance_scope: "department",
-    is_hr: false, is_software_engineer: false, is_sales: false, is_operations: false, is_support: false, emergency_contact_name: "", emergency_contact_phone: "",
+    hierarchy_role: "employee",
+    emergency_contact_name: "", emergency_contact_phone: "",
     bank_account_no: "", bank_ifsc: "", bank_name: "", payable_salary: "", salary_basic: "", salary_hra: "", salary_bonus: "", salary_special_allowance: "", salary_other_allowance: "", salary_tax_deduction: "", salary_professional_tax: "", salary_other_deductions: "", salary_tds: ""
   });
 
@@ -48,10 +48,9 @@ export default function NewEmployeePage() {
         ...form,
         hierarchy_role: form.is_root ? "ceo" : form.hierarchy_role,
         department_id: form.department_id || null,
-        title_id: form.title_id || null,
+        title_id: form.title_id,
         reporting_manager_id: form.is_root ? null : form.reporting_manager_id || null,
         payable_salary: form.payable_salary ? Number(form.payable_salary) : null,
-        finance_scope: form.is_finance ? form.finance_scope : null,
         ...Object.fromEntries(["salary_basic", "salary_hra", "salary_bonus", "salary_special_allowance", "salary_other_allowance", "salary_tax_deduction", "salary_professional_tax", "salary_other_deductions", "salary_tds"].map((key) => [key, Number(form[key as keyof typeof form] || 0)]))
       })
     });
@@ -115,8 +114,8 @@ export default function NewEmployeePage() {
           </div>
           <div>
             <label className="label">Title</label>
-            <select className="input" value={form.title_id} onChange={(e) => update("title_id", e.target.value)}>
-              <option value="">— None —</option>
+            <select className="input" required value={form.title_id} onChange={(e) => update("title_id", e.target.value)}>
+              <option value="">Select a title</option>
               {titles.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </div>
@@ -139,7 +138,7 @@ export default function NewEmployeePage() {
         </div>
 
         <div className="rounded-xl border border-ink-100 p-4">
-          <p className="mb-3 text-sm font-semibold text-ink-800">Hierarchy role and capabilities</p>
+          <p className="mb-3 text-sm font-semibold text-ink-800">Hierarchy role</p>
           <div className="grid grid-cols-2 gap-2 text-sm text-ink-700 sm:grid-cols-4">
             <label className="label col-span-2 sm:col-span-4">Hierarchy role</label>
             <select className="input col-span-2 sm:col-span-4" value={form.is_root ? "ceo" : form.hierarchy_role} disabled={form.is_root} onChange={(e) => update("hierarchy_role", e.target.value)}>
@@ -148,22 +147,8 @@ export default function NewEmployeePage() {
               <option value="director">Director</option>
               <option value="ceo">CEO</option>
             </select>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_finance} onChange={(e) => update("is_finance", e.target.checked)} /> Finance</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_hr} onChange={(e) => update("is_hr", e.target.checked)} /> HR</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_software_engineer} onChange={(e) => update("is_software_engineer", e.target.checked)} /> Software Engineer</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_sales} onChange={(e) => update("is_sales", e.target.checked)} /> Sales</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_operations} onChange={(e) => update("is_operations", e.target.checked)} /> Operations</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_support} onChange={(e) => update("is_support", e.target.checked)} /> Support</label>
           </div>
-          {form.is_finance && (
-            <div className="mt-3">
-              <label className="label">Finance Scope</label>
-              <select className="input" value={form.finance_scope} onChange={(e) => update("finance_scope", e.target.value)}>
-                <option value="department">Department-scoped</option>
-                <option value="company">Company-wide</option>
-              </select>
-            </div>
-          )}
+          <p className="mt-3 text-xs text-ink-500">Which modules this person can use comes from the permission template of their title.</p>
         </div>
 
         <details className="rounded-xl border border-ink-100 p-4">

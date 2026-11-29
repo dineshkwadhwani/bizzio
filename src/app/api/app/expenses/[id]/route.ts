@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireModule } from "@/lib/auth-guard";
+import { assertEmployeePermission, requireModule } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { notifyEmployeeById } from "@/lib/notifications";
 import { formatINR } from "@/lib/utils";
@@ -47,6 +47,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
     const guard = await requireModule("expense");
+    await assertEmployeePermission(guard.supabase, guard.user.id, "raise_expense");
     const parsed = ClaimSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
     const supabase = createClient();

@@ -60,6 +60,38 @@ export async function requireModule(module: ModuleKey) {
   return { ...guard, employee };
 }
 
+/**
+ * Throws 403 unless the employee's effective permissions (title template, else
+ * their own template, plus overrides) include `permission`. Mirrors how the
+ * navigation decides what to show, so a hidden feature is also refused.
+ */
+export async function assertEmployeePermission(
+  supabase: Awaited<ReturnType<typeof requireRole>>["supabase"],
+  userId: string,
+  permission: string,
+) {
+  const { data: employee } = await supabase
+    .from("employees")
+    .select("permission_overrides, permission_templates(toggles), titles(default_permission_template_id)")
+    .eq("user_id", userId)
+    .single();
+  if (!employee) throw new Response("Forbidden", { status: 403 });
+  const template = Array.isArray((employee as any).permission_templates) ? (employee as any).permission_templates[0] : (employee as any).permission_templates;
+  const title = Array.isArray((employee as any).titles) ? (employee as any).titles[0] : (employee as any).titles;
+  const { data: titleTemplate } = title?.default_permission_template_id
+    ? await supabase.from("permission_templates").select("toggles").eq("id", title.default_permission_template_id).maybeSingle()
+    : { data: null };
+  const toggles = effectiveToggles(titleTemplate?.toggles ?? template?.toggles, employee.permission_overrides);
+  if (!hasPermission(toggles, permission)) throw new Response("You do not have permission to do this.", { status: 403 });
+}
+
+/** Authenticates an active employee and requires one specific permission. */
+export async function requireEmployeePermission(permission: string) {
+  const guard = await requireRole("employee");
+  await assertEmployeePermission(guard.supabase, guard.user.id, permission);
+  return guard;
+}
+
 /** Throws if the caller is not an active finance employee for this company. */
 export async function requireFinance(permission?: string) {
   const supabase = createClient();

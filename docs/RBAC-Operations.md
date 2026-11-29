@@ -33,13 +33,33 @@ employee can have multiple capabilities. Hierarchy and capabilities are
 separate; a capability flag never replaces the required module and permission
 checks.
 
-The canonical permission groups are HR & workflows, Operations, Sales, Finance,
-Reports, Time, and Support. Operations contains vendors, customers, purchase
-orders/invoices, and sales orders/invoices. Sales contains quotations and DCR.
-Finance contains payments, receipts, salary, ad-hoc entries, bank import,
-expense claims, journal/edit actions, and other income. Reports are individual
-permissions (`view_finance_*`, `view_hierarchy_reports`,
-`view_timesheet_reports`, and `view_dcr_reports`).
+Permissions are catalogued in `src/lib/permissions.ts` and each one is owned by a
+module in `PERMISSION_MODULES` (`src/lib/modules.ts`). The Permission Templates
+screen lists them grouped by **module** (HRMS, Payroll, Time Reporting,
+Operations, Finance, Insights), with the features everyone gets (Support, My
+Tasks, All Reports, the notification inbox, directory and profile) shown
+read-only as "Included for everyone". The older area names (HR & workflows,
+Sales, Reports, Time, Support) are no longer used for grouping.
+
+Each title points to one template; saving a title's template copies it to every
+employee with that title, and a new employee takes it from their title. A title
+is required for every employee.
+
+A template also carries four **module switches** (`access_finance`,
+`access_operations`, `access_sales`, `access_time_reporting`) that replace the
+old per-employee capability checkboxes. Database triggers
+(`20261117_template_module_access.sql`) copy them onto `employees.is_finance`,
+`is_operations`, `is_sales` and `is_software_engineer`, because SQL functions and
+the guards read those columns. The HR and Support flags no longer exist as
+switches: HR never controlled anything and Support is open to everyone. Run the
+migration before deploying the matching code, and read its header first: it
+applies a majority rule inside each title and lists the people who change.
+`mark_attendance`, `apply_leave` and
+`raise_expense` are enforced by the server (`requireEmployeePermission` /
+`assertEmployeePermission` in `src/lib/auth-guard.ts`), not just hidden in the
+navigation. `support_access`, `finance_journal_entries` and `record_other_income`
+were retired because nothing ever checked them; Support tickets need no
+permission.
 
 Managers and Directors approve only when the relevant approval permission is
 granted. Directors participate in the manager chain, while the CEO is the
