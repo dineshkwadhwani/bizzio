@@ -22,6 +22,8 @@ import {
   moduleEnabled,
 } from "@/lib/permissions";
 import type { LucideIcon } from "lucide-react";
+import { MyTasks } from "@/components/app/MyTasks";
+import { loadMyTasks } from "@/lib/my-tasks";
 
 export const revalidate = 0;
 
@@ -113,6 +115,10 @@ export default async function EmployeeDashboard() {
   const canApproveExpense =
     isManager && hasPermission(toggles, "approve_expenses");
   const canApproveLeave = isManager && hasPermission(toggles, "approve_leave");
+  const myTasks = await loadMyTasks(supabase, employee, {
+    canFillTimesheet,
+    canFillDcr,
+  });
 
   const ActionTile = ({
     href,
@@ -160,6 +166,8 @@ export default async function EmployeeDashboard() {
       <h1 className="text-2xl font-bold text-ink-900">
         Welcome{employee?.name ? `, ${employee.name.split(" ")[0]}` : ""}
       </h1>
+
+      <MyTasks tasks={myTasks} />
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Link

@@ -9,6 +9,40 @@ export type NotificationPayload = {
   entityId?: string | null;
 };
 
+/**
+ * Notifications a company must switch on itself (Notification Settings). Every
+ * other notification stays on until a company turns it off. The pending work
+ * behind these reminders always appears in the employee's My Tasks tile.
+ */
+export const OPT_IN_NOTIFICATION_TYPES: ReadonlySet<string> = new Set([
+  "dcr_daily_reminder",
+  "dcr_manager_reminder",
+  "timesheet_month_end_reminder",
+  "timesheet_manager_reminder",
+]);
+
+/** A company's explicit choice wins; otherwise opt-in types are off and the rest are on. */
+export function companyNotificationEnabled(notificationType: string, companySetting?: { enabled: boolean } | null) {
+  return companySetting ? companySetting.enabled : !OPT_IN_NOTIFICATION_TYPES.has(notificationType);
+}
+
+/** Companies in `companyIds` that receive `notificationType`, after global and company settings. */
+export async function companyIdsWithNotificationEnabled(
+  admin: ReturnType<typeof createAdminClient>,
+  companyIds: string[],
+  notificationType: string,
+) {
+  if (!companyIds.length) return new Set<string>();
+  const [{ data: catalog }, { data: globalSetting }, { data: companySettings }] = await Promise.all([
+    admin.from("notification_catalog").select("default_enabled").eq("notification_type", notificationType).maybeSingle(),
+    admin.from("notification_global_settings").select("enabled").eq("notification_type", notificationType).maybeSingle(),
+    admin.from("company_notification_settings").select("company_id, enabled").eq("notification_type", notificationType).in("company_id", companyIds),
+  ]);
+  if (globalSetting?.enabled === false || catalog?.default_enabled === false) return new Set<string>();
+  const settings = new Map<string, { enabled: boolean }>((companySettings ?? []).map((row: any) => [row.company_id, { enabled: row.enabled }]));
+  return new Set(companyIds.filter((companyId) => companyNotificationEnabled(notificationType, settings.get(companyId))));
+}
+
 export async function isCompanyNotificationEnabled(companyId: string, notificationType: string) {
   const supabase = createAdminClient();
   const [{ data: catalog }, { data: globalSetting }, { data: companySetting }] = await Promise.all([
@@ -16,7 +50,7 @@ export async function isCompanyNotificationEnabled(companyId: string, notificati
     supabase.from("notification_global_settings").select("enabled").eq("notification_type", notificationType).maybeSingle(),
     supabase.from("company_notification_settings").select("enabled").eq("company_id", companyId).eq("notification_type", notificationType).maybeSingle()
   ]);
-  return globalSetting?.enabled !== false && catalog?.default_enabled !== false && companySetting?.enabled !== false;
+  return globalSetting?.enabled !== false && catalog?.default_enabled !== false && companyNotificationEnabled(notificationType, companySetting);
 }
 
 async function notificationEnabled(supabase: ReturnType<typeof createAdminClient>, userId: string, notificationType: string) {
@@ -37,7 +71,7 @@ async function notificationEnabled(supabase: ReturnType<typeof createAdminClient
     .eq("company_id", user.company_id)
     .eq("notification_type", notificationType)
     .maybeSingle();
-  return companySetting?.enabled !== false;
+  return companyNotificationEnabled(notificationType, companySetting);
 }
 
 export async function sendNotification(payload: NotificationPayload) {

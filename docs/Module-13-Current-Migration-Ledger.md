@@ -46,6 +46,10 @@ This is a categorized index of the migration sequence currently present in the r
 - `20261009_document_email_notifications.sql`
 - `20261017_outbound_email_logs.sql`
 
+## Support
+
+- `20261116_support_tickets.sql` — `support_tickets` and `support_ticket_history`, the status lifecycle trigger, and row-level security. Additive only; it does not touch existing data. **Not applied automatically: run it in the target Supabase project, then verify with a test ticket.**
+
 ## Migration discipline
 
 The current source includes several “repair” migrations that rewrite deployed SQL functions. Before applying one, inspect the target function signature with `to_regprocedure()`/`pg_get_functiondef()`. After applying it, test the exact user flow that originally failed. New repairs should prefer explicit function recreation over text replacement when practical.

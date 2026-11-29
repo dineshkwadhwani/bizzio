@@ -202,7 +202,7 @@ Reuses the relevant `/admin/*` routes from §3, gated per the specific screens C
 | Area | Guard |
 |---|---|
 | `/superadmin/*` | `role = 'superadmin'` |
-| `/admin/*` | `role = 'company_admin'` OR (`role = 'employee'` AND `is_hr = true` AND screen is in `hr_screens`) OR SuperAdmin in Manage-as-Admin mode |
+| `/admin/*` | `role = 'company_admin'` OR SuperAdmin (Manage-as-Admin). Enforced by `src/middleware.ts`; every other role is redirected to `/app/dashboard`. HR-flagged employees no longer open `/admin/*`: the per-screen `hr_screens` subset described earlier was never built, so the flag is stored but unused. |
 | Operations routes | Active Finance module + `is_operations` + the relevant `operations_*` permission |
 | Sales routes | Active Finance/DCR module as applicable + `is_sales` + the relevant `sales_*` permission |
 | Finance routes | Active Finance module + `is_finance` + the relevant `finance_*` permission |

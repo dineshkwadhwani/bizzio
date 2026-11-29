@@ -23,6 +23,14 @@ Relevant APIs:
 
 `src/lib/notifications.ts` writes in-app notifications and optionally sends Web Push using VAPID keys. Delivery is controlled by notification catalog, global settings, company settings, and user push subscriptions. Missing `web-push` or VAPID configuration does not block the notification row; push is skipped.
 
+### Reminders are opt-in
+
+The four reminder types (`dcr_daily_reminder`, `dcr_manager_reminder`, `timesheet_month_end_reminder`, `timesheet_manager_reminder`) are listed in `OPT_IN_NOTIFICATION_TYPES`. They are **off** for a company until its admin switches them on in **Admin → Notification Settings**; every other notification stays on until switched off. A company's explicit setting always wins, and a SuperAdmin global disable still overrides it.
+
+- `/api/cron/dcr-reminders` (daily) and `/api/cron/timesheet-reminders` (daily, acts on the last day of the month, IST) only process companies that have the matching reminder on and whose plan includes the module. Both require `Authorization: Bearer $CRON_SECRET`.
+- Employee and manager reminders are switched independently. Managers receive one summary per run, not one message per employee.
+- Regardless of the setting, the employee dashboard shows a **My Tasks** tile (`src/lib/my-tasks.ts`): this month's timesheet while it is unsubmitted, and today's DCR until an interaction is logged. Only the current month is shown because the submit API only handles the current month.
+
 ## Storage and cleanup
 
 Private document buckets include transaction documents, expense receipts, quotation/order documents, and employee/company files. Attachments are referenced from source tables, ledger rows, and transaction-event attachments. `audit_orphaned_finance_storage(...)` is read-only and returns candidates; deletion must be reviewed and performed through the Storage API, not SQL.

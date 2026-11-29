@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/server";
+import { OPT_IN_NOTIFICATION_TYPES, companyNotificationEnabled } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +25,9 @@ async function getNotificationSettings(companyId: string) {
   const companyMap = new Map((companySettings as SettingRow[] ?? []).map((setting: SettingRow) => [setting.notification_type, setting.enabled]));
   return (catalog as CatalogRow[] ?? []).map((item: CatalogRow) => {
     const globalEnabled = globalMap.get(item.notification_type) ?? item.default_enabled;
-    const companyEnabled = companyMap.get(item.notification_type) ?? true;
-    return { ...item, globalEnabled, companyEnabled, effectiveEnabled: globalEnabled && companyEnabled };
+    const companyRow = companyMap.has(item.notification_type) ? { enabled: companyMap.get(item.notification_type) as boolean } : null;
+    const companyEnabled = companyNotificationEnabled(item.notification_type, companyRow);
+    return { ...item, globalEnabled, companyEnabled, optIn: OPT_IN_NOTIFICATION_TYPES.has(item.notification_type), effectiveEnabled: globalEnabled && companyEnabled };
   });
 }
 

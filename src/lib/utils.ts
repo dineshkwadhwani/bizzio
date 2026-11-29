@@ -21,6 +21,11 @@ export function formatDate(date: string | Date) {
   }).format(new Date(date));
 }
 
+/** Today's calendar date in India (YYYY-MM-DD), the product's working day. */
+export function istDate(now = new Date()) {
+  return now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
 /** Stable server/client rendering for timestamps used in hydrated components. */
 export function formatDateTime(date: string | Date) {
   return new Intl.DateTimeFormat("en-GB", {

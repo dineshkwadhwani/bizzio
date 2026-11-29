@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
+  Bell,
   BookOpen,
   Building2,
   CalendarDays,
@@ -16,6 +17,7 @@ import {
   ImageIcon,
   Landmark,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Mail,
   Menu,
@@ -57,7 +59,9 @@ const NAV_ICONS = {
   Landmark,
   CreditCard,
   ScrollText,
-  Mail
+  Mail,
+  Bell,
+  LifeBuoy
 } as const;
 
 export type NavItem = { href: string; label: string; icon: keyof typeof NAV_ICONS; section?: string };

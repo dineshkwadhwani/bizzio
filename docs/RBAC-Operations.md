@@ -45,6 +45,24 @@ Managers and Directors approve only when the relevant approval permission is
 granted. Directors participate in the manager chain, while the CEO is the
 single root and their own leave/expense requests are auto-approved.
 
+## Module registry
+
+Every product feature belongs to exactly one module: Platform, HRMS, Payroll,
+Time Reporting, Operations (Sales and Purchase), Finance, Insights,
+Notifications or Support. `src/lib/modules.ts` is the source of truth for the
+module that owns each route, API, permission and capability, and
+`src/lib/insights.ts` lists every report with its owning module.
+
+- Run `npm run check:modules` after adding a page or API route. It fails if the
+  route is not assigned to a module, a rule matches nothing, or a report's owner
+  differs from its route.
+- Adding a permission to `PERMISSION_GROUPS` does not compile until it is also
+  assigned a module in `PERMISSION_MODULES`.
+- Navigation sections are the module names. Support and Platform are available
+  on every plan; the other modules are tied to packages in a later phase.
+- Scheduled routes under `/api/cron` require `Authorization: Bearer $CRON_SECRET`
+  and return 503 until `CRON_SECRET` is set.
+
 When adding a permission:
 
 - Add it to `PERMISSION_GROUPS` in `src/lib/permissions.ts`.

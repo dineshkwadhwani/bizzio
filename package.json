@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "seed:superadmin": "tsx scripts/seed-superadmin.ts"
+    "seed:superadmin": "tsx scripts/seed-superadmin.ts",
+    "check:modules": "tsx scripts/check-module-registry.ts",
+    "check:access": "tsx scripts/check-route-access.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",

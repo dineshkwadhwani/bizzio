@@ -43,9 +43,33 @@ See `.env.example` for the full list. Required families:
 ## Operational checks
 
 - `/health` and `/api/health` check integration availability.
-- Cron routes: `/api/cron/dcr-reminders` and `/api/cron/timesheet-reminders`; protect and schedule them in the deployment platform.
+- Cron routes: `/api/cron/dcr-reminders` and `/api/cron/timesheet-reminders` require `Authorization: Bearer $CRON_SECRET` (set `CRON_SECRET` in the deployment platform; Vercel sends it automatically). They only act for companies that switched the matching reminder on in Notification Settings.
 - `scripts/seed-superadmin.ts` is a one-time administrative bootstrap, not a normal deployment migration.
 - Use Supabase SQL to verify active plans, company statuses, account-head seeds, permission templates, migration-created columns/functions, and outbound email logs.
+
+## Route guard (`src/middleware.ts`)
+
+The middleware must live in `src/` because the project uses `src/app`; a root-level `middleware.ts` is silently ignored by Next.js (check `.next/server/middleware-manifest.json` is not `"middleware": {}`, or that `next build` prints `ƒ Middleware`).
+
+- Logged-out visitors are redirected to `/login?redirectTo=…` from pages and receive a `401` JSON error from APIs.
+- Disabled users are redirected to `/login?disabled=1` (pages) or receive `403` (APIs).
+- `/superadmin/*` is SuperAdmin-only; `/admin/*` is company admin and SuperAdmin only. API handlers still apply their own role, module and permission checks.
+- The public list is `PUBLIC_PAGE_PREFIXES` / `PUBLIC_API_PREFIXES` in `src/lib/route-access.ts`. `npm run check:access` prints every route reachable without a login and fails if a private section is exposed; run it whenever a route is added.
+
+### Access smoke test (run on a preview deployment before promoting)
+
+| Signed in as | Do this | Expect |
+|---|---|---|
+| Nobody | Open `/app/dashboard`, `/admin/employees`, `/superadmin/companies`, `/help` | Redirected to the login page |
+| Nobody | Open `/`, `/pricing`, `/register`, `/forgot-password`; submit the registration form | All work |
+| Employee | Log in; open `/admin/employees` and `/superadmin/companies` | Sent to the dashboard |
+| Employee | Use attendance, leave, a report | Works as before |
+| Company admin | Log in; open Employees, Departments, Notification Settings | Works |
+| Company admin | Open `/superadmin/companies` | Sent to the dashboard |
+| SuperAdmin | Open Companies, Plans, Support Tickets | Works |
+| SuperAdmin | Open `/admin/employees` | Works (manage as admin) |
+| Disabled user | Try to sign in or reload a page | Sent to login with the disabled message |
+| Anyone | Log in after being redirected from a private link | Returned to the page requested |
 
 ## Recovery principles
 

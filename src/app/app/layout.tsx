@@ -26,6 +26,8 @@ import {
   moduleEnabled,
 } from "@/lib/permissions";
 import { MissingDocumentsModal } from "@/components/app/MissingDocumentsModal";
+import { visibleInsightReports } from "@/lib/insights";
+import { moduleSection, sortNavByModule } from "@/lib/modules";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -163,27 +165,34 @@ export default async function EmployeeAppLayout({
       href: "/app/dashboard",
       label: "Dashboard",
       icon: "LayoutDashboard",
-      section: "Workspace",
+      section: moduleSection("platform"),
     },
     {
       href: "/app/profile",
       label: "My Profile",
       icon: "User",
-      section: "Workspace",
+      section: moduleSection("hrms"),
     },
     {
       href: "/app/attendance",
       label: "Attendance",
       icon: "Clock",
-      section: "Activities",
+      section: moduleSection("hrms"),
     },
     {
       href: "/app/directory",
       label: "Directory",
       icon: "Users",
-      section: "Workspace",
+      section: moduleSection("hrms"),
     },
   ];
+  if (hasPermission(toggles, "apply_leave"))
+    nav.push({
+      href: "/app/leave",
+      label: "Leave",
+      icon: "Plane",
+      section: moduleSection("hrms"),
+    });
 
   if (
     moduleEnabled(featureBundle, "timesheets") &&
@@ -194,7 +203,7 @@ export default async function EmployeeAppLayout({
       href: "/app/timesheet",
       label: "Timesheet",
       icon: "FileText",
-      section: "Activities",
+      section: moduleSection("time_reporting"),
     });
   }
   if (
@@ -202,8 +211,8 @@ export default async function EmployeeAppLayout({
     hasCapability(employee, "sales") &&
     (hasPermission(toggles, "manage_leads") || hasPermission(toggles, "submit_dcr"))
   ) {
-    if (hasPermission(toggles, "manage_leads")) nav.push({ href: "/app/leads", label: "Leads", icon: "Users", section: "Sales" });
-    if (hasPermission(toggles, "submit_dcr")) nav.push({ href: "/app/dcr/create", label: "DCR", icon: "PhoneCall", section: "Activities" });
+    if (hasPermission(toggles, "manage_leads")) nav.push({ href: "/app/leads", label: "Leads", icon: "Users", section: moduleSection("operations") });
+    if (hasPermission(toggles, "submit_dcr")) nav.push({ href: "/app/dcr/create", label: "DCR", icon: "PhoneCall", section: moduleSection("time_reporting") });
   }
   const canApprove =
     ["manager", "director"].includes(employee?.hierarchy_role ?? "") &&
@@ -214,14 +223,14 @@ export default async function EmployeeAppLayout({
       href: "/app/approvals",
       label: "Approvals",
       icon: "CheckSquare",
-      section: "Requests",
+      section: moduleSection("platform"),
     });
   if (canSales && hasPermission(toggles, "sales_quotations")) {
     nav.push({
       href: "/app/finance/quotations",
       label: "Quotations",
       icon: "FileText",
-      section: "Sales",
+      section: moduleSection("operations"),
     });
   }
   if (canOperations) {
@@ -307,7 +316,7 @@ export default async function EmployeeAppLayout({
         href: "/app/finance/salary",
         label: "Salary",
         icon: "Landmark",
-        section: "Finance",
+        section: moduleSection("payroll"),
       });
     if (hasPermission(toggles, "finance_adhoc_entries"))
       nav.push({
@@ -355,153 +364,59 @@ export default async function EmployeeAppLayout({
       icon: "ReceiptText",
       section: "Finance",
     });
-  if (
-    moduleEnabled(featureBundle, "payroll") &&
-    hasPermission(toggles, "view_payroll_reports")
-  )
+  for (const report of visibleInsightReports({
+    employee,
+    toggles,
+    featureBundle,
+    canFinance,
+    financeReportsEnabled,
+  })) {
     nav.push({
-      href: "/app/payroll",
-      label: "Salary Report",
-      icon: "FileText",
-      section: "Insights",
+      href: report.href,
+      label: report.label,
+      icon: report.icon,
+      section: moduleSection("insights"),
     });
-  const canFollowUpReports =
-    hasPermission(toggles, "view_follow_up_reports") ||
-    hasPermission(toggles, "view_dcr_reports");
-  if (hasPermission(toggles, "view_hierarchy_reports")) {
-    nav.push({
-      href: "/app/reports",
-      label: "Company Dashboard",
-      icon: "BarChart3",
-      section: "Insights",
-    });
-  }
-  if (moduleEnabled(featureBundle, "dcr") && canFollowUpReports) {
-    nav.push({
-      href: "/app/reports/follow-up",
-      label: "Pipeline Report",
-      icon: "BarChart3",
-      section: "Insights",
-    });
-  }
-  if (
-    moduleEnabled(featureBundle, "dcr") &&
-    hasPermission(toggles, "view_dcr_reports")
-  ) {
-    nav.push({
-      href: "/app/reports/dcr",
-      label: "DCR Report",
-      icon: "FileText",
-      section: "Insights",
-    });
-  }
-  if (hasPermission(toggles, "view_attendance_reports"))
-    nav.push({
-      href: "/app/reports/attendance",
-      label: "Attendance Report",
-      icon: "FileText",
-      section: "Insights",
-    });
-  if (hasPermission(toggles, "view_leave_reports"))
-    nav.push({
-      href: "/app/reports/leave",
-      label: "Leave Report",
-      icon: "FileText",
-      section: "Insights",
-    });
-  if (
-    moduleEnabled(featureBundle, "timesheets") &&
-    hasPermission(toggles, "view_timesheet_reports")
-  )
-    nav.push({
-      href: "/app/reports/timesheets",
-      label: "Timesheet Report",
-      icon: "FileText",
-      section: "Insights",
-    });
-  if (canFinance && financeReportsEnabled) {
-    if (
-      hasFinanceReportPermission(
-        employee,
-        toggles,
-        "view_finance_journal_report",
-      )
-    )
-      nav.push({
-        href: "/app/finance/reports/journal",
-        label: "Journal Report",
-        icon: "FileText",
-        section: "Insights",
-      });
-    if (
-      hasFinanceReportPermission(
-        employee,
-        toggles,
-        "view_finance_transaction_report",
-      )
-    )
-      nav.push({
-        href: "/app/finance/reports/transactions",
-        label: "Transaction Report",
-        icon: "FileText",
-        section: "Insights",
-      });
-    if (
-      hasFinanceReportPermission(
-        employee,
-        toggles,
-        "view_finance_balance_sheet",
-      )
-    )
-      nav.push({
-        href: "/app/finance/reports/balance-sheet",
-        label: "Balance Sheet",
-        icon: "FileText",
-        section: "Insights",
-      });
-    if (
-      hasFinanceReportPermission(
-        employee,
-        toggles,
-        "view_finance_invoice_report",
-      )
-    )
-      nav.push({
-        href: "/app/finance/reports/invoices",
-        label: "Sales Report",
-        icon: "FileText",
-        section: "Insights",
-      });
-    if (
-      hasFinanceReportPermission(
-        employee,
-        toggles,
-        "view_finance_purchase_report",
-      )
-    )
-      nav.push({
-        href: "/app/finance/reports/purchases",
-        label: "Purchase Report",
-        icon: "FileText",
-        section: "Insights",
-      });
   }
   const insightItems = nav
-    .filter((item) => item.section === "Insights")
+    .filter((item) => item.section === moduleSection("insights"))
     .sort((a, b) => {
       if (a.label === "Company Dashboard") return -1;
       if (b.label === "Company Dashboard") return 1;
       return a.label.localeCompare(b.label);
     });
   const firstInsightIndex = nav.findIndex(
-    (item) => item.section === "Insights",
+    (item) => item.section === moduleSection("insights"),
   );
-  if (firstInsightIndex >= 0)
+  if (firstInsightIndex >= 0) {
     nav.splice(firstInsightIndex, insightItems.length, ...insightItems);
+    nav.splice(firstInsightIndex + (insightItems[0]?.label === "Company Dashboard" ? 1 : 0), 0, {
+      href: "/app/insights",
+      label: "All Reports",
+      icon: "BarChart3",
+      section: moduleSection("insights"),
+    });
+  }
+
+  nav.push(
+    {
+      href: "/app/notifications",
+      label: "Notifications",
+      icon: "Bell",
+      section: moduleSection("notifications"),
+    },
+    {
+      href: "/app/support",
+      label: "Support",
+      icon: "LifeBuoy",
+      section: moduleSection("support"),
+    },
+  );
+  const orderedNav = sortNavByModule(nav);
 
   return (
     <DashboardShell
-      navItems={nav}
+      navItems={orderedNav}
       title="My Workspace"
       initialIdentity={initialIdentity}
     >

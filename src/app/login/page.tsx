@@ -71,7 +71,9 @@ function LoginForm() {
         }
       }
 
-      const redirectTo = params.get("redirectTo");
+      const requestedPath = params.get("redirectTo");
+      // Only follow same-site paths; never an absolute or protocol-relative URL.
+      const redirectTo = requestedPath && requestedPath.startsWith("/") && !requestedPath.startsWith("//") ? requestedPath : null;
       if (data.user.user_metadata?.must_change_password === true) {
         router.push("/reset-password?first_login=1");
       } else if (redirectTo) {
