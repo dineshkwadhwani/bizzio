@@ -5,7 +5,7 @@ Last updated: 2026-11-30. Kept by hand; the working list also lives in the agent
 ## Do next (operations)
 
 - [ ] **Commit and deploy** the uncommitted work (plan changer, legacy-flag removal, approval-inbox error, docs). Files: see `git status`.
-- [ ] **Run `supabase/migrations/20261125_remove_legacy_flags.sql`** in the Supabase SQL editor **after** the deploy. It drops `employees.is_hr`, `is_support`, `hr_screens` (backup of the 2 flagged employees, EMP-0001 and EMP-0019, goes to `employee_legacy_flags_backup_20261125`) and deletes the unused `finance_reports` override row. One-shot.
+- [x] **Run `supabase/migrations/20261125_remove_legacy_flags.sql`** (done 2026-11-30) in the Supabase SQL editor **after** the deploy. It drops `employees.is_hr`, `is_support`, `hr_screens` (backup of the 2 flagged employees, EMP-0001 and EMP-0019, goes to `employee_legacy_flags_backup_20261125`) and deletes the unused `finance_reports` override row. One-shot.
 - [ ] **Test the flows that save data** (not exercised in this session, because they write to production): add and edit an employee with a salary, pay salary / run payroll for one person, add a timesheet entry, apply for leave, submit and approve an expense claim (as employee and manager), and the **Confirm change** step of Change plan on a low-risk company.
 - [ ] **Drop the backups once satisfied:** `drop table employee_compensation_backup_20261124;` and later `drop table employee_legacy_flags_backup_20261125;`.
 - [ ] **Set `CRON_SECRET`** in Vercel (reminder cron routes return 503 until it is set). Reminders only run for companies that switch them on.
