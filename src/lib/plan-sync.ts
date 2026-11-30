@@ -3,16 +3,17 @@ import { excludedFeatures } from "./plans";
 
 /**
  * Switches off, in every permission template and individual override of the
- * companies on a plan, the features that plan excludes. Excluded features are
+ * companies on a plan (or of one company, when `onlyCompanyId` is given), the features that plan excludes. Excluded features are
  * not checked by every screen, so they are cleared where they are granted.
  * Whole modules a plan lacks are left alone: the module guards already block
  * them, and the settings come back if the company upgrades.
  */
-export async function clearExcludedFeatures(admin: SupabaseClient, planId: string, bundle: Record<string, any>) {
+export async function clearExcludedFeatures(admin: SupabaseClient, planId: string, bundle: Record<string, any>, onlyCompanyId?: string) {
   const excluded = excludedFeatures(bundle);
   if (excluded.length === 0) return { templates: 0, employees: 0 };
 
-  const { data: companies } = await admin.from("companies").select("id").eq("plan_id", planId);
+  const companyQuery = admin.from("companies").select("id").eq("plan_id", planId);
+  const { data: companies } = onlyCompanyId ? await companyQuery.eq("id", onlyCompanyId) : await companyQuery;
   const companyIds = (companies ?? []).map((company) => company.id);
   if (companyIds.length === 0) return { templates: 0, employees: 0 };
 

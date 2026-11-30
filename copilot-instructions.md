@@ -22,20 +22,27 @@ they're the most implementation-ready references.
 | Timesheet & DCR | `docs/Module-04-Timesheet-DCR.md` |
 | Expense Reimbursement | `docs/Module-05-Expense-Reimbursement.md` |
 | Accounting (Vendor/Customer, PO, Quotation→SO→Invoice, GST, Bank Import) | `docs/Module-06-Accounting.md` |
-| SuperAdmin Dashboard | `docs/Module-07-SuperAdmin-Dashboard.md` |
+| SuperAdmin Dashboard, plans, plan changes | `docs/Module-07-SuperAdmin-Dashboard.md` |
+| Payroll, Sales/CRM, Operations, Email/Audit, Deployment, migrations | `docs/Module-08-Payroll.md` … `docs/Module-13-Current-Migration-Ledger.md` |
+| Access model (modules, plans, templates, guards, row-level security) | `docs/RBAC-Operations.md` |
+| Where things stand right now | `docs/Handoff-2026-11-30.md`, `TODOs.md` |
 | Every table, column, RLS policy | `docs/Database-Schema-v1.md` |
 | Every route across all 3 app surfaces | `docs/Page-Route-Inventory-v1.md` |
 
 ## Architecture rules — don't violate these
 
 1. **Multi-tenancy**: every tenant-scoped table has `company_id`. RLS enforces
-   tenant isolation; the app layer enforces intra-tenant authorization
-   (a Manager sees their hierarchy's data, not just "same company"). See
-   `Database-Schema-v1.md §12`.
+   tenant isolation **and** intra-tenant access for the tables hardened in
+   `20261120`–`20261124` (a Manager sees their hierarchy's data, finance tables need
+   the finance/operations capability, and so on); the app layer applies the same
+   rules. See rule 9 and `docs/RBAC-Operations.md`.
 2. **Roles are `superadmin` / `company_admin` / `employee`** — that's it.
-   Everything else (Manager, Director, Finance, HR) is a boolean flag or
-   scope field on the `employees` row, not a separate role. Never add a new
-   `role` enum value for these.
+   Everything else is hierarchy (`employees.hierarchy_role`) or access derived
+   from the employee's title and Permission Template, not a separate role.
+   Never add a new `role` enum value. The capability flags on `employees`
+   (`is_finance`, `is_operations`, `is_sales`, `is_software_engineer`) are set by
+   database triggers from template switches; do not edit them by hand. There is
+   no HR or Support flag any more.
 3. **Shared Approval Engine**: Leave, Timesheet, and Expense approvals all
    write to the single `approval_steps` table (polymorphic on `entity_type`).
    Don't create per-module approval tables. See
@@ -55,10 +62,28 @@ they're the most implementation-ready references.
    number fields), per `Module-06-Accounting.md`.
 7. **Money fields are `numeric(14,2)`, single currency (INR).** No currency
    column anywhere.
-8. **Feature flags gate whole UI sections.** A company's effective access to
-   a feature = plan default, overridden per-company if set in
-   `company_feature_overrides`. Check this before rendering `/app/finance/*`
-   nav items, etc. (`Module-07 §3`).
+8. **Plans gate modules and features.** A company's access comes from its
+   active plan (`feature_bundle`: module keys plus `excluded_features`), managed on
+   `/superadmin/plans`. Use `moduleEnabled` / `featureEnabled` from
+   `src/lib/permissions.ts` and `src/lib/plans.ts`; `company_feature_overrides`
+   is no longer used for module access. Every page and API route must belong to
+   exactly one module in `src/lib/modules.ts` (`npm run check:modules`).
+9. **Authorization has four layers and RLS is the real boundary.** Plan →
+   Permission Template (module switches and permissions) → guards in
+   `src/lib/auth-guard.ts` → row-level security. The browser and the server both
+   query as the signed-in user, so never rely on a hidden page. **Every new tenant
+   table needs an explicit policy** (the original generic one lets the whole
+   company read and write); see `docs/RBAC-Operations.md`, "Database-level access".
+   Sensitive data (salary, bank details) lives in `employee_compensation`.
+10. **Server-only transitions.** Approvals, leave balances, expense claim lines,
+    payments and status changes are written by server routes (often with
+    `createAdminClient()` after a guard); employees may write only their own draft
+    rows. Check the plan too in shared endpoints (`approvalPlanError`).
+11. **Migrations are applied by hand.** The agent cannot run DDL: write
+    additive, re-runnable migrations with a header saying whether to run before or
+    after the code deploy, test them on a throwaway Postgres (PGlite) when they
+    change policies, and put rollback scripts in `supabase/rollbacks/`, not in
+    `supabase/migrations/`.
 
 ## Code conventions already established
 
@@ -73,8 +98,8 @@ they're the most implementation-ready references.
   SuperAdmin, Company Admin, and the Employee app — pass it a `navItems` array,
   don't build a new sidebar per section.
 - Simple config CRUD screens (Departments, Titles, Leave Types, Holiday
-  Calendar, Expense Categories) use the **browser** Supabase client directly
-  since RLS already scopes them correctly for `company_admin`. Money-moving or
+  Calendar, Expense Categories) use the **browser** Supabase client directly;
+  since `20261120` RLS limits their writes to the company admin. Money-moving or
   auth-touching actions (create employee, approve company, decide an approval,
   mark paid) go through a **server API route** using `requireRole()` +
   sometimes the admin client — follow whichever pattern the nearest existing
@@ -86,6 +111,18 @@ they're the most implementation-ready references.
 - `.card`, `.btn-primary`, `.btn-secondary`, `.input`, `.label`, `.badge` are
   defined once in `globals.css` — use them, don't re-derive Tailwind classes
   for the same patterns.
+
+## Working agreement with the product owner (Dinesh)
+
+- **Never commit or push.** Dinesh commits only from GitHub Desktop, outside the
+  editor. Summarise the changes instead.
+- Ask clarifying questions as short, structured choices before large changes, and
+  decide in phases (read-only checks against live data first, then build, then verify).
+- Never run anything that sends real notifications or changes production data
+  without asking; the Supabase project in `.env.local` is production.
+- Verify with `npx tsc --noEmit`, `npm run build`, `npm run check:modules`,
+  `npm run check:access` and `npm run check:plans`; update the matching docs in the
+  same change.
 
 ## What's fully wired vs historical scaffolded notes
 
@@ -110,6 +147,11 @@ current module documents and source before classifying a screen as scaffolded.
 When picking up any remaining incomplete behavior, copy the nearest current
 implementation pattern and update the corresponding module document in the
 same change.
+
+## Current state
+
+`docs/Handoff-2026-11-30.md` is the up-to-date summary (what is applied, what is
+open); `TODOs.md` is the working list.
 
 ## Current audit reference
 

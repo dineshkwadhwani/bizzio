@@ -124,6 +124,7 @@ export type PlanChange = {
   featuresLost: string[];
   featuresGained: string[];
   emailDomainLost: boolean;
+  emailDomainGained: boolean;
 };
 
 /** What changes for companies on a plan when its bundle goes from `before` to `after`. */
@@ -138,6 +139,23 @@ export function diffBundles(before: Record<string, any> | null | undefined, afte
     featuresLost: permissionKeys.filter((key) => had(before, key) && !had(after, key) && !lostModules.includes(sellableModuleOf(key) as ModuleKey)),
     featuresGained: permissionKeys.filter((key) => !had(before, key) && had(after, key) && moduleEnabled(before, sellableModuleOf(key) as ModuleKey)),
     emailDomainLost: before?.custom_email_domain === true && after?.custom_email_domain !== true,
+    emailDomainGained: before?.custom_email_domain !== true && after?.custom_email_domain === true,
+  };
+}
+
+/** A plan change in words, for the platform admin to confirm. */
+export function describePlanChange(change: PlanChange) {
+  return {
+    gains: [
+      ...change.modulesGained.map(moduleLabel),
+      ...change.featuresGained.map(featureLabel),
+      ...(change.emailDomainGained ? ["Custom email domain"] : []),
+    ],
+    losses: [
+      ...change.modulesLost.map(moduleLabel),
+      ...change.featuresLost.map(featureLabel),
+      ...(change.emailDomainLost ? ["Custom email domain"] : []),
+    ],
   };
 }
 

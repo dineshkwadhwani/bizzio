@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { allowedApprovalTypes, approvalPlanError, notificationInPlan, bundleForPlan, bundleFromDraft, clampToPlan, diffBundles, draftFromBundle, featureEnabled, hasLoss, lockedKeys, planFeatureLabels, PLAN_MODULES, type PlanName } from "../src/lib/plans";
+import { allowedApprovalTypes, approvalPlanError, describePlanChange, notificationInPlan, bundleForPlan, bundleFromDraft, clampToPlan, diffBundles, draftFromBundle, featureEnabled, hasLoss, lockedKeys, planFeatureLabels, PLAN_MODULES, type PlanName } from "../src/lib/plans";
 import { moduleEnabled } from "../src/lib/permissions";
 
 let failures = 0;
@@ -82,6 +82,14 @@ check("the approval lists only offer types the plan covers", (() => {
 })());
 
 check("notification types follow the plan's modules", notificationInPlan("dcr_daily_reminder", bundleForPlan("Basic")) && !notificationInPlan("quotation_email_send", bundleForPlan("Basic")) && notificationInPlan("quotation_email_send", bundleForPlan("Advanced")) && notificationInPlan("some_future_type", bundleForPlan("Basic")) && !notificationInPlan("leave_request_submitted", bundleFromDraft({ modules: ["sales"], excludedFeatures: [], customEmailDomain: false })));
+
+check("plan change in words: upgrade gains, downgrade loses", (() => {
+  const up = describePlanChange(diffBundles(bundleForPlan("Basic"), bundleForPlan("Pro")));
+  const down = describePlanChange(diffBundles(bundleForPlan("Pro"), bundleForPlan("Basic")));
+  return up.gains.includes("Finance") && up.gains.includes("Operations") && up.gains.includes("Custom email domain") && up.losses.length === 0
+    && down.losses.includes("Finance") && down.losses.includes("Custom email domain") && down.gains.length === 0;
+})());
+check("moving between identical plans changes nothing", (() => { const none = describePlanChange(diffBundles(bundleForPlan("Pro"), bundleForPlan("ProMax"))); return none.gains.length === 0 && none.losses.length === 0; })());
 
 if (failures) {
   console.error(`\n${failures} check(s) failed.`);

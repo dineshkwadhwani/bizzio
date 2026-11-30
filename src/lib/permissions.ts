@@ -22,7 +22,7 @@ export const MODULE_KEYS: readonly ModuleKey[] = [
   "travel_expenses",
 ];
 export type CapabilityKey =
-  "finance" | "operations" | "support" | "software_engineer" | "sales" | "hr";
+  "finance" | "operations" | "software_engineer" | "sales";
 
 export const PERMISSION_GROUPS = [
   {
@@ -162,11 +162,9 @@ export function hasCapability(
   if (!employee) return false;
   if (capability === "finance") return employee.is_finance === true;
   if (capability === "operations") return employee.is_operations === true;
-  if (capability === "support") return employee.is_support === true;
   if (capability === "software_engineer")
     return employee.is_software_engineer === true;
-  if (capability === "sales") return employee.is_sales === true;
-  return employee.is_hr === true;
+  return employee.is_sales === true;
 }
 
 export function hasPermission(

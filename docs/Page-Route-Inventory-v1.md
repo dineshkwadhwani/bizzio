@@ -77,7 +77,7 @@ Shell: side nav (Dashboard, Employees, Departments, Titles, Permission Templates
 | `/admin/reports/attendance` | Company-wide attendance report |
 | `/admin/reports/leave-balance` | Company-wide leave balance & history |
 
-**HR-flagged employees** (Module 2 §4.2, `is_hr` + `hr_screens`) access a filtered subset of these same routes — e.g., an HR employee granted only `holiday_calendar` and `employee_onboarding` sees `/admin/holiday-calendar` and `/admin/employees*` in their nav, nothing else under `/admin/*`.
+Only the company admin (and the platform admin) open `/admin/*`. Delegating individual admin screens to other titles through permission templates is planned ("Stage C"); the old HR flag and `hr_screens` were removed.
 
 ---
 
@@ -172,7 +172,7 @@ Shell: bottom nav on mobile / side nav on desktop. Items conditionally shown per
 | `/app/finance/reports/transactions` | Grouped Transaction Report with filters, debit/credit totals, balance difference, attachment links, and supported edit links |
 | `/app/finance/reports/transactions/edit` | Edit supported transaction metadata and attach/delete supporting documents; protected source journal types remain non-editable |
 
-### 4.8 If `is_hr = true` (subset of Company Admin routes, scoped by `hr_screens`)
+### 4.8 Delegated admin screens (planned)
 Reuses the relevant `/admin/*` routes from §3, gated per the specific screens Company Admin granted (holiday calendar, leave type config, employee onboarding/bulk upload, department management) — same components, mounted under `/app/hr/*` or directly linking into `/admin/*` with a permission check rather than duplicating routes. **Recommendation:** implement as shared components mounted at both `/admin/*` (Company Admin, full access) and reused for HR employees with a scoped nav — avoids duplicating screens.
 
 ### 4.9 Reports (visibility-scoped per main spec §12)
@@ -200,7 +200,7 @@ Reuses the relevant `/admin/*` routes from §3, gated per the specific screens C
 | Area | Guard |
 |---|---|
 | `/superadmin/*` | `role = 'superadmin'` |
-| `/admin/*` | `role = 'company_admin'` OR SuperAdmin (Manage-as-Admin). Enforced by `src/middleware.ts`; every other role is redirected to `/app/dashboard`. HR-flagged employees no longer open `/admin/*`: the per-screen `hr_screens` subset described earlier was never built, so the flag is stored but unused. |
+| `/admin/*` | `role = 'company_admin'` OR SuperAdmin (Manage-as-Admin). Enforced by `src/middleware.ts`; every other role is redirected to `/app/dashboard`. Nobody else opens `/admin/*` until delegated admin screens are built. |
 | Operations routes | Active Finance module + `is_operations` + the relevant `operations_*` permission |
 | Sales routes | Active Finance/DCR module as applicable + `is_sales` + the relevant `sales_*` permission |
 | Finance routes | Active Finance module + `is_finance` + the relevant `finance_*` permission |

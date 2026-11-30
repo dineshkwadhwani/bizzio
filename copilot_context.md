@@ -1,8 +1,10 @@
 # Bizzio Online — Current Implementation Context
 
-Last updated: 2026-11-04
+Last updated: 2026-11-30
 
-For the full current handoff, read `docs/00-Project-Context-and-Transfer-Guide.md`,
+Start here for the current state: `docs/Handoff-2026-11-30.md` (what changed, what is
+applied, what is open) and `TODOs.md`. Access model: `docs/RBAC-Operations.md`.
+For the full current handoff, also read `docs/00-Project-Context-and-Transfer-Guide.md`,
 `docs/Module-08-Payroll.md`, `docs/Module-09-Sales-CRM-Leads-DCR.md`,
 `docs/Module-10-Operations-Procurement.md`, `docs/Module-11-Email-Notifications-and-Audit.md`,
 `docs/Module-12-Platform-Operations-Deployment.md`, and
@@ -126,41 +128,52 @@ expense documents are included where available.
 
 Account statements support print/save-PDF. Print styling hides application navigation and constrains long reference columns to prevent unnecessary horizontal overflow.
 
-## Role-based access control
+## Modules, plans and access (current model)
 
-RBAC is implemented as three independent checks:
+Product features are organised into twelve **modules** (`src/lib/modules.ts` is the
+registry: every page and API route belongs to exactly one; `npm run check:modules`
+enforces it): Platform, HRMS, Payroll, Time Reporting, Expense, Sales, Operations,
+Finance, Travel Expenses, Insights, Notifications and Support. Platform, Insights,
+Notifications and Support are in every plan; the other eight are sellable.
 
-1. The company's assigned, active subscription plan enables the product modules
-   (`hr`, `expense`, `finance`, `timesheets`, and `dcr`).
-2. Employee capability flags identify functional membership: HR, Finance,
-   Operations, Sales, Support, and Software Engineer.
-3. Permission templates plus per-employee overrides grant individual actions
-   and reports.
+Access is four independent layers:
 
-The hierarchy is separate from capabilities. `employees.hierarchy_role` is the
-source of truth and is one of `employee`, `manager`, `director`, or `ceo`.
-Directors participate as managers for approvals. There is one active CEO/root
-employee per company; the CEO's own leave and expense requests are auto-approved.
+1. **Plan** — the company's active plan (`subscription_plans.feature_bundle`) includes the
+   module (`hrms`, `time_reporting`, `expense`, `sales`, `operations`, `payroll`,
+   `finance`, `travel_expenses`) and has not excluded the individual feature
+   (`excluded_features`). The matrix is defined in `src/lib/plans.ts` and managed by the
+   platform admin on `/superadmin/plans` (Plan Configuration). Companies are moved between
+   plans from `/superadmin/companies/[id]` (Change plan). Starting catalog: Basic = HRMS,
+   Time Reporting, Expense, Sales; Advanced = + Operations, Payroll; Pro = + Finance,
+   Travel Expenses (reserved), custom email domain; Max Pro = everything (same as Pro today).
+   Old bundle keys (`hr`, `timesheets`, `dcr`) are still understood by `moduleEnabled`.
+2. **Template** — each title uses one Permission Template. A template carries module
+   switches (`access_finance`, `access_operations`, `access_sales`, `access_time_reporting`,
+   `access_expense`, `access_payroll`) and individual permissions/reports. Database triggers
+   copy four switches onto `employees.is_finance/is_operations/is_sales/is_software_engineer`
+   (SQL functions read them). There are no per-employee capability checkboxes; `is_hr`,
+   `is_support` and `hr_screens` are removed.
+3. **Guards** — `src/lib/auth-guard.ts` (`requireRole`, `requireFinance`, `requireOperations`,
+   `requireSales`, `requirePayments`, `requireExpenseProcessing`, `requirePayroll`,
+   `assertGuardModule`, `assertEmployeePermission`) check employee status, plan, module,
+   capability or switch, permission and plan feature exclusions. Navigation only hides links.
+4. **Row-level security** — the browser and server talk to the database as the signed-in
+   user, so RLS is the real boundary. Writes to configuration are company-admin only;
+   finance/operations tables need the matching capability; employee data follows the report
+   scope (self, reports, everyone for directors/CEO/company admin); employees write only their
+   own draft rows; salary and bank details are in `employee_compensation`. A new tenant table
+   must ship with an explicit policy. See `docs/RBAC-Operations.md`.
 
-Canonical permission groups are HR & workflows, Operations, Sales, Finance,
-Reports, Time, and Support. Reports are granted individually rather than by a
-single broad report switch. Removed legacy permission keys are no longer a
-second source of truth.
+The hierarchy is separate. `employees.hierarchy_role` is the source of truth
+(`employee`, `manager`, `director`, `ceo`); directors act as managers for approvals; there is
+one active CEO/root per company whose own leave and expense requests are auto-approved.
+Shared approval decisions go through `/api/app/approvals/[stepId]/decide`, which also checks the plan.
 
-The application enforces authorization in API/page guards as well as navigation:
-navigation only hides links and is not a security boundary. Employee status,
-company status, active subscription plan, module entitlement, capability, and
-specific permission are checked as applicable. Tenant isolation is enforced by
-Supabase RLS. Approval-step tenancy is materialized through `approval_steps.company_id`.
-
-The package catalog currently contains Basic (HR), Advanced (HR + Expense),
-Pro (HR + Expense + Finance + Timesheets + DCR), and ProMax (currently the same
-bundle as Pro). The current company is assigned ProMax.
-
-RBAC changes were deliberately kept separate from accounting data. The P0-P3
-RBAC migrations add/normalize access metadata, hierarchy rules, RLS policies,
-audit events, and indexes; they do not modify ledger, invoice, payment,
-bank-import, or other financial values.
+Other behaviour to know: expense claim processing and payroll work without the Finance module
+(switches `access_expense`, `access_payroll`); payments on invoices, purchase orders and bills are
+Operations; standalone payments, bank import, chart of accounts and finance reports are Finance.
+Reminder crons (`/api/cron/*`) need `CRON_SECRET` and run only for companies that switched the
+reminder on. `src/middleware.ts` guards routes (`npm run check:access`).
 
 ## Database migrations
 
@@ -180,6 +193,12 @@ Relevant migrations:
 - `20260924_operations_support_capabilities.sql` — separates Operations, Sales, Finance, Time, Support, and Reports permission groups and migrates existing grants.
 - `20260924_rbac_hardening.sql` — hardens report permissions, approval-step tenancy, attachment/payment RLS, and cross-company authorization paths.
 - `20260925_rbac_p3_cleanup.sql` — synchronizes hierarchy display flags, removes remaining legacy permission keys, and adds RBAC query indexes.
+- `20261116_support_tickets.sql` — Support module tables and RLS.
+- `20261117_template_module_access.sql` — template module switches and employee capability triggers.
+- `20261118_plan_modules.sql` / `20261119_plan_configuration.sql` — new plan bundles, `access_expense`/`access_payroll` switches, plan description/order columns and `plan_change_log`.
+- `20261120_restrict_config_writes.sql`, `20261121_restrict_finance_operations_access.sql`, `20261122_restrict_employee_data_access.sql` — database access hardening (rollbacks for the last two in `supabase/rollbacks/`).
+- `20261123_employee_compensation.sql` and `20261124_drop_employee_compensation_columns.sql` — salary and bank details move to `employee_compensation`.
+- `20261125_remove_legacy_flags.sql` — drops `is_hr`, `is_support`, `hr_screens` and the unused `finance_reports` override (written; run after deploying the matching code).
 
 Known HMH repair data:
 
@@ -203,6 +222,12 @@ The first two dates were inferred from their “8th June” invoice titles and s
 - Ledger helper: `src/lib/finance-ledger.ts`.
 - Transaction Report: `src/app/app/finance/reports/transactions/`.
 - Account Statement: `src/app/app/finance/reports/account/[id]/page.tsx`.
+- Module registry, route-to-module rules, navigation grouping: `src/lib/modules.ts`.
+- Plan matrix, feature exclusions, plan changes: `src/lib/plans.ts`, `src/lib/plan-sync.ts`; plan UI `src/app/superadmin/plans/` and `src/components/superadmin/PlanConfigurator.tsx`, `CompanyPlanChanger.tsx`; APIs `src/app/api/superadmin/plans/` and `.../companies/[id]/plan/`.
+- Insights catalog and report visibility: `src/lib/insights.ts`, `src/lib/insights-access.ts`.
+- Route guard: `src/middleware.ts` with `src/lib/route-access.ts`.
+- Salary and bank helpers: `src/lib/compensation.ts`.
+- Support module: `src/lib/support.ts`, `src/app/app/support/`, `src/app/superadmin/support/`.
 - Permission catalog: `src/lib/permissions.ts`.
 - Authorization guards: `src/lib/auth-guard.ts`.
 - Shared navigation and module visibility: `src/app/app/layout.tsx` and `src/components/layout/DashboardShell.tsx`.
@@ -220,15 +245,23 @@ Additional current surfaces:
 
 The shared `DashboardShell` receives the authenticated identity server-side for employee, root employee, company-admin, and superadmin layouts. This prevents the logged-in user card from disappearing while the client-side lookup is loading or restricted.
 
-The local workspace contains this fix, but `bizzio.online` must be redeployed before production browser sessions show it.
+This fix is deployed.
 
 ## Verification and deployment status
 
-- `npx tsc --noEmit` passes after the latest changes.
-- The lint command is not currently configured; `npm run lint` opens Next.js ESLint setup instead of running an existing configuration.
-- Invoice, advance, payment, reporting, and sidebar identity changes are implemented in the local workspace.
-- The RBAC P0-P3 migrations listed above have been applied to the current Supabase database.
-- The latest application code must still be deployed before production browser sessions show all behavior changes; production smoke tests should cover each package, capability, hierarchy level, report permission, approval path, and cross-company boundary.
+Repeatable checks (run all before handing over): `npx tsc --noEmit`, `npm run build`,
+`npm run check:modules` (every route has exactly one module), `npm run check:access`
+(no private route is public), `npm run check:plans` (plan matrix, migration literals, feature
+exclusions, approval and notification plan rules). There is no lint configuration and no
+automated test suite yet (blocked on a separate Supabase test project).
+
+State at 2026-11-30: migrations through `20261124` are applied to the production Supabase project;
+`20261125` is written but not yet run (deploy the code first). The code through the plan changer
+is on `localhost:3000`; commit and deploy status of the final changes is in
+`docs/Handoff-2026-11-30.md`. Access rules were verified on production by signing in as an
+ordinary employee, a finance user, a manager and a company admin and reading the tables; saving
+flows (add/edit employee with salary, payroll, timesheet, leave, expense, plan change confirm)
+still need a manual pass.
 
 ## Transfer note
 

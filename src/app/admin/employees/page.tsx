@@ -13,7 +13,7 @@ export default async function EmployeesPage({
   const supabase = createClient();
   let query = supabase
     .from("employees")
-    .select("id, name, email, employee_code, status, hierarchy_role, is_manager, is_finance, is_hr, is_software_engineer, is_sales, is_operations, is_support, departments!employees_department_id_fkey(name), titles!employees_title_id_fkey(name), reporting_manager:reporting_manager_id(name)")
+    .select("id, name, email, employee_code, status, hierarchy_role, is_manager, is_finance, is_software_engineer, is_sales, is_operations, departments!employees_department_id_fkey(name), titles!employees_title_id_fkey(name), reporting_manager:reporting_manager_id(name)")
     .order("name");
 
   if (searchParams.q) query = query.ilike("name", `%${searchParams.q}%`);

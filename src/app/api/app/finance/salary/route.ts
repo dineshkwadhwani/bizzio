@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     const supabase = createClient();
     const { data: companyPlan } = await supabase.from("companies").select("plan_id").eq("id", guard.employee.company_id).maybeSingle();
     const { data: plan } = companyPlan?.plan_id ? await supabase.from("subscription_plans").select("feature_bundle").eq("id", companyPlan.plan_id).maybeSingle() : { data: null };
-    if (plan?.feature_bundle?.payroll !== true) return NextResponse.json({ error: "Payroll is available only on the Max Pro package." }, { status: 403 });
+    if (plan?.feature_bundle?.payroll !== true) return NextResponse.json({ error: "Payroll is available on the Advanced plan and above." }, { status: 403 });
     const { searchParams } = new URL(request.url);
     const mode = searchParams.get("mode");
 
@@ -165,7 +165,7 @@ export async function POST(request: Request) {
     const companyId = guard.employee.company_id;
     const { data: companyPlan } = await supabase.from("companies").select("plan_id").eq("id", companyId).maybeSingle();
     const { data: plan } = companyPlan?.plan_id ? await supabase.from("subscription_plans").select("feature_bundle").eq("id", companyPlan.plan_id).maybeSingle() : { data: null };
-    if (plan?.feature_bundle?.payroll !== true) return NextResponse.json({ error: "Payroll is available only on the Max Pro package." }, { status: 403 });
+    if (plan?.feature_bundle?.payroll !== true) return NextResponse.json({ error: "Payroll is available on the Advanced plan and above." }, { status: 403 });
 
     const { data: employee, error: employeeError } = await supabase
       .from("employees")

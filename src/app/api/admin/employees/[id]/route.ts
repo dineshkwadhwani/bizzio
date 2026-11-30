@@ -109,6 +109,6 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   }
   const compensationError = await saveCompensation(admin, employee.company_id, employee.id, compensation);
   if (compensationError) return NextResponse.json({ error: "The employee was saved, but the salary details could not be." }, { status: 500 });
-  await writeAuditLog({ superadminUserId: guard.user.id, companyId: employee.company_id, actionType: "employee_access_updated", entityType: "employee", entityId: employee.id, details: { changed_fields: Object.keys(data), hierarchy_role: updated.hierarchy_role, capabilities: { is_finance: updated.is_finance, is_hr: updated.is_hr, is_software_engineer: updated.is_software_engineer, is_sales: updated.is_sales, is_operations: updated.is_operations, is_support: updated.is_support } } });
+  await writeAuditLog({ superadminUserId: guard.user.id, companyId: employee.company_id, actionType: "employee_access_updated", entityType: "employee", entityId: employee.id, details: { changed_fields: Object.keys(data), hierarchy_role: updated.hierarchy_role, capabilities: { is_finance: updated.is_finance, is_software_engineer: updated.is_software_engineer, is_sales: updated.is_sales, is_operations: updated.is_operations } } });
   return NextResponse.json({ employee: updated });
 }

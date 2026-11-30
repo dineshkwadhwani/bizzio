@@ -9,6 +9,7 @@ export default function ApprovalsPage() {
   const [steps, setSteps] = useState<any[]>([]);
   const [comments, setComments] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   async function load() {
     const { data: auth } = await supabase.auth.getUser();
@@ -63,12 +64,18 @@ export default function ApprovalsPage() {
 
   async function decide(stepId: string, decision: "approved" | "rejected" | "returned") {
     setLoading(stepId);
-    await fetch(`/api/app/approvals/${stepId}/decide`, {
+    setError(null);
+    const response = await fetch(`/api/app/approvals/${stepId}/decide`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ decision, comment: comments[stepId] })
     });
+    const result = await response.json().catch(() => ({}));
     setLoading(null);
+    if (!response.ok) {
+      setError(typeof result.error === "string" ? result.error : "Could not update this approval.");
+      return;
+    }
     load();
   }
 
@@ -79,6 +86,8 @@ export default function ApprovalsPage() {
         Unified inbox — Leave is fully wired; Timesheet and Expense approvals plug
         into this same table (Database-Schema-v1.md §3).
       </p>
+
+      {error && <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</p>}
 
       <div className="mt-6 space-y-4">
         {steps.map((s) => (

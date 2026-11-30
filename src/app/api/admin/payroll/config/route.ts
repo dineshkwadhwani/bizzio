@@ -18,7 +18,7 @@ export async function GET() {
     const db = createAdminClient();
     const { data: company } = await db.from("companies").select("plan_id").eq("id", guard.profile.company_id).single();
     const { data: plan } = company?.plan_id ? await db.from("subscription_plans").select("feature_bundle").eq("id", company.plan_id).maybeSingle() : { data: null };
-    if (plan?.feature_bundle?.payroll !== true) return NextResponse.json({ error: "Payroll is available only on the Max Pro package." }, { status: 403 });
+    if (plan?.feature_bundle?.payroll !== true) return NextResponse.json({ error: "Payroll is available on the Advanced plan and above." }, { status: 403 });
     const { data } = await db.from("company_payroll_settings").select("*").eq("company_id", guard.profile.company_id).maybeSingle();
     return NextResponse.json({ settings: data ?? { company_id: guard.profile.company_id, basic_enabled: true, hra_enabled: true, bonus_enabled: false, special_allowance_enabled: false, other_allowance_enabled: false, tax_deduction_enabled: false, professional_tax_enabled: false, other_deductions_enabled: false, tds_enabled: false } });
   } catch (error) {
@@ -36,7 +36,7 @@ export async function PUT(request: Request) {
     const db = createAdminClient();
     const { data: company } = await db.from("companies").select("plan_id").eq("id", guard.profile.company_id).single();
     const { data: plan } = company?.plan_id ? await db.from("subscription_plans").select("feature_bundle").eq("id", company.plan_id).maybeSingle() : { data: null };
-    if (plan?.feature_bundle?.payroll !== true) return NextResponse.json({ error: "Payroll is available only on the Max Pro package." }, { status: 403 });
+    if (plan?.feature_bundle?.payroll !== true) return NextResponse.json({ error: "Payroll is available on the Advanced plan and above." }, { status: 403 });
     const { data, error } = await db.from("company_payroll_settings").upsert({ company_id: guard.profile.company_id, ...parsed.data, updated_at: new Date().toISOString() }).select("*").single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ settings: data });

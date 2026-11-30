@@ -16,13 +16,10 @@ export default async function JournalReportPage() {
     ? (employee as any).permission_templates[0]
     : (employee as any)?.permission_templates;
   const toggles = effectiveToggles(template?.toggles, employee?.permission_overrides);
-  const { data: feature } = employee
-    ? await supabase.from("company_feature_overrides").select("enabled").eq("company_id", employee.company_id).eq("feature_key", "finance_reports").maybeSingle()
-    : { data: null };
   const { data: company } = employee ? await supabase.from("companies").select("plan_id").eq("id", employee.company_id).maybeSingle() : { data: null };
   const { data: plan } = company?.plan_id ? await supabase.from("subscription_plans").select("feature_bundle, is_active").eq("id", company.plan_id).maybeSingle() : { data: null };
 
-  if (!employee?.is_finance || !plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "finance") || !hasFinanceReportPermission(employee, toggles, "view_finance_journal_report") || feature?.enabled === false) {
+  if (!employee?.is_finance || !plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "finance") || !hasFinanceReportPermission(employee, toggles, "view_finance_journal_report")) {
     return <div className="card p-6 text-sm text-red-600">Finance Manager permission is required to view the Journal Report.</div>;
   }
 

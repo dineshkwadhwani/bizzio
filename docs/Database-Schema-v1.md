@@ -123,13 +123,11 @@ id, company_id, name, title_id (FK titles, nullable — the title it's linked to
 | reporting_manager_id | uuid FK → employees, nullable | null only for the CEO/root employee |
 | profile_photo_url | text nullable | |
 | emergency_contact_name / emergency_contact_phone | text nullable | optional per Module 2 §4.2 |
-| bank_account_no / bank_ifsc / bank_name | text nullable | optional, reference only |
-| payable_salary | numeric nullable | used only by Pay Salary action (Module 6 §8) |
+| (salary and bank details) | — | no longer on `employees`: bank account, IFSC, bank name, payable salary and the salary breakdown live in `employee_compensation` (`20261123`/`20261124`), readable only by the employee, payroll and finance users, the company admin and the platform admin |
 | hierarchy_role | enum | `employee`, `manager`, `director`, `ceo`; source of truth for hierarchy and approvals |
-| is_hr / is_finance / is_operations / is_sales / is_support / is_software_engineer | boolean | Independent capability flags; an employee may have multiple flags |
+| is_finance / is_operations / is_sales / is_software_engineer | boolean | Capability flags, kept in step with the employee's permission template switches by database triggers (SQL functions read them). The old `is_hr`, `is_support` and `hr_screens` columns were removed (`20261125`). |
 | is_manager / is_director | boolean | Legacy display fields synchronized from `hierarchy_role` |
 | finance_scope | enum nullable | `department`, `company` — only when is_finance |
-| hr_screens | jsonb nullable | selected screens — only when is_hr |
 | permission_template_id | uuid FK nullable | starting template; overrides stored below |
 | permission_overrides | jsonb nullable | per-employee overrides on top of template |
 | status | enum | `active`, `left` |

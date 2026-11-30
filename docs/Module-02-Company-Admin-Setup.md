@@ -55,9 +55,8 @@
 
 **Access fields (checkboxes at creation, editable later):**
 - Hierarchy role: Employee / Manager / Director / CEO (only one active CEO/root)
-- Capabilities: `is_hr`, `is_finance` (reveals Finance Scope: Department / Company),
-  `is_operations`, `is_sales`, `is_support`, and `is_software_engineer`
-- `is_hr` may be accompanied by the HR screen selection (`hr_screens`)
+- Module access comes from the employee's title and its Permission Template (switches for Finance, Operations, Sales, Time Reporting, Expense processing and Payroll); there are no per-employee capability checkboxes. Finance also has a Finance Scope (Department / Company).
+- The old HR flag and HR screen selection were removed; HR-style delegation of admin screens is planned as template permissions ("Stage C").
 
 **Permission Template:**
 - On creation, Admin picks a **Permission Template** (defaults to the Title's linked template if one exists) which sets the initial action-toggle matrix (§6) — Admin can override individual toggles right there before saving

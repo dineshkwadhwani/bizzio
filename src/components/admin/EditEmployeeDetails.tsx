@@ -5,7 +5,7 @@ import { useState } from "react";
 type Option = { id: string; name: string };
 
 export function EditEmployeeDetails({ employee, payrollSettings, departments, titles, managers }: {
-  employee: { id: string; phone: string | null; date_of_joining: string | null; employee_type: string | null; department_id: string | null; title_id: string | null; reporting_manager_id: string | null; status: string; hierarchy_role?: string | null; is_manager: boolean; is_director: boolean; is_finance: boolean; finance_scope: string | null; is_hr: boolean; is_software_engineer: boolean; is_sales: boolean; is_operations?: boolean; is_support?: boolean; salary_basic?: number; salary_hra?: number; salary_bonus?: number; salary_special_allowance?: number; salary_other_allowance?: number; salary_tax_deduction?: number; salary_professional_tax?: number; salary_other_deductions?: number; salary_tds?: number };
+  employee: { id: string; phone: string | null; date_of_joining: string | null; employee_type: string | null; department_id: string | null; title_id: string | null; reporting_manager_id: string | null; status: string; hierarchy_role?: string | null; is_manager: boolean; is_director: boolean; is_finance: boolean; finance_scope: string | null; is_software_engineer: boolean; is_sales: boolean; is_operations?: boolean; salary_basic?: number; salary_hra?: number; salary_bonus?: number; salary_special_allowance?: number; salary_other_allowance?: number; salary_tax_deduction?: number; salary_professional_tax?: number; salary_other_deductions?: number; salary_tds?: number };
   payrollSettings: Record<string, boolean> | null;
   departments: Option[];
   titles: Option[];

@@ -26,12 +26,6 @@ export async function loadInsightContext(): Promise<InsightContext | null> {
     ? await supabase.from("subscription_plans").select("feature_bundle, is_active").eq("id", company.plan_id).maybeSingle()
     : { data: null };
   const featureBundle = plan?.is_active ? ((plan.feature_bundle ?? {}) as Record<string, any>) : {};
-  const { data: override } = await supabase
-    .from("company_feature_overrides")
-    .select("enabled")
-    .eq("company_id", employee.company_id)
-    .eq("feature_key", "finance_reports")
-    .maybeSingle();
 
   return {
     employee,
@@ -39,6 +33,5 @@ export async function loadInsightContext(): Promise<InsightContext | null> {
     featureBundle,
     canFinance: moduleEnabled(featureBundle, "finance") && hasCapability(employee, "finance"),
     canOperationsReports: moduleEnabled(featureBundle, "operations") && (hasCapability(employee, "operations") || hasCapability(employee, "finance")),
-    financeReportsEnabled: override?.enabled ?? true,
   };
 }

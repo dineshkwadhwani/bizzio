@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CompanyActions } from "@/components/superadmin/CompanyActions";
+import { CompanyPlanChanger } from "@/components/superadmin/CompanyPlanChanger";
 import { SuperadminEmployeeList } from "@/components/superadmin/SuperadminEmployeeList";
 import { SELLABLE_MODULES } from "@/lib/plans";
 import { loadCompensation } from "@/lib/compensation";
@@ -23,10 +24,11 @@ export default async function CompanyDetailPage({ params }: { params: { id: stri
 
   const { data: employees } = await supabase
     .from("employees")
-    .select("id, name, email, employee_code, phone, profile_photo_url, dob, gender, date_of_joining, emergency_contact_name, emergency_contact_phone, status, hierarchy_role, is_manager, is_director, is_finance, finance_scope, is_hr, is_software_engineer, is_sales, is_operations, is_support, departments!employees_department_id_fkey(name), titles!employees_title_id_fkey(name), reporting_manager:reporting_manager_id(name)")
+    .select("id, name, email, employee_code, phone, profile_photo_url, dob, gender, date_of_joining, emergency_contact_name, emergency_contact_phone, status, hierarchy_role, is_manager, is_director, is_finance, finance_scope, is_software_engineer, is_sales, is_operations, departments!employees_department_id_fkey(name), titles!employees_title_id_fkey(name), reporting_manager:reporting_manager_id(name)")
     .eq("company_id", params.id)
     .order("name");
 
+  const { data: planOptions } = await supabase.from("subscription_plans").select("id, name, is_active, offer_price").order("sort_order", { ascending: true }).order("offer_price", { ascending: true });
   const compensation = await loadCompensation(supabase, (employees ?? []).map((person: any) => person.id));
 
   return (
@@ -64,6 +66,7 @@ export default async function CompanyDetailPage({ params }: { params: { id: stri
             return <div key={key} className={`rounded-lg border px-3 py-3 text-center ${enabled ? "border-green-200 bg-green-50" : "border-ink-100 bg-ink-50"}`}><p className="text-sm font-medium text-ink-800">{label}</p><p className={`mt-1 text-xs ${enabled ? "text-green-700" : "text-ink-400"}`}>{enabled ? "Enabled" : "Not included"}</p></div>;
           })}
         </div>
+        <CompanyPlanChanger companyId={company.id} currentPlanId={company.plan_id ?? null} plans={(planOptions ?? []) as any[]} />
       </div>
 
       <div className="card">

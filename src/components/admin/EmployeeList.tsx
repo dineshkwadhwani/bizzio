@@ -13,11 +13,9 @@ type Employee = {
   is_manager?: boolean;
   is_director?: boolean;
   is_finance?: boolean;
-  is_hr?: boolean;
   is_software_engineer?: boolean;
   is_sales?: boolean;
   is_operations?: boolean;
-  is_support?: boolean;
   departments?: { name?: string } | null;
   titles?: { name?: string } | null;
   reporting_manager?: { name?: string } | null;
@@ -106,7 +104,7 @@ export function EmployeeList({ employees }: { employees: Employee[] }) {
                   <p><span className="text-ink-400">Department / Title:</span> {employee.departments?.name ?? "—"} / {employee.titles?.name ?? "—"}</p>
                   <p><span className="text-ink-400">Manager:</span> {employee.reporting_manager?.name ?? "— (root)"}</p>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-1"><span className="badge bg-pastel-sky text-ink-700">{employee.hierarchy_role ?? (employee.reporting_manager ? (employee.is_director ? "Director" : employee.is_manager ? "Manager" : "Employee") : "CEO")}</span>{employee.is_finance && <span className="badge bg-pastel-mint text-ink-700">Finance</span>}{employee.is_hr && <span className="badge bg-pastel-lilac text-ink-700">HR</span>}{employee.is_operations && <span className="badge bg-pastel-sky text-ink-700">Operations</span>}{employee.is_support && <span className="badge bg-pastel-lemon text-ink-700">Support</span>}{employee.is_software_engineer && <span className="badge bg-pastel-sky text-ink-700">Software Engineer</span>}{employee.is_sales && <span className="badge bg-pastel-lemon text-ink-700">Sales</span>}</div>
+                <div className="mt-3 flex flex-wrap gap-1"><span className="badge bg-pastel-sky text-ink-700">{employee.hierarchy_role ?? (employee.reporting_manager ? (employee.is_director ? "Director" : employee.is_manager ? "Manager" : "Employee") : "CEO")}</span>{employee.is_finance && <span className="badge bg-pastel-mint text-ink-700">Finance</span>}{employee.is_operations && <span className="badge bg-pastel-sky text-ink-700">Operations</span>}{employee.is_software_engineer && <span className="badge bg-pastel-sky text-ink-700">Software Engineer</span>}{employee.is_sales && <span className="badge bg-pastel-lemon text-ink-700">Sales</span>}</div>
               </Link>
             </div>
           );

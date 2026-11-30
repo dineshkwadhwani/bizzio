@@ -25,7 +25,7 @@ This is the handoff document for moving the repository to another machine, VS Co
 3. The current docs in this folder.
 4. Older product/spec documents, which may describe the original scope and can contain historical “scaffolded” statements.
 
-The repository contains migration filenames through `20261115`. Those filenames are the project’s migration sequence; they are not proof that every migration has been applied to a particular Supabase project. Before production work, compare the repository sequence with Supabase’s migration/deployment history.
+The repository contains migration filenames through `20261125` (the access-hardening migrations `20261120`–`20261124` and their rollbacks are described in `RBAC-Operations.md`; the current state is in `Handoff-2026-11-30.md`). Those filenames are the project’s migration sequence; they are not proof that every migration has been applied to a particular Supabase project. Before production work, compare the repository sequence with Supabase’s migration/deployment history.
 
 ## Application surfaces
 
@@ -38,7 +38,7 @@ The repository contains migration filenames through `20261115`. Those filenames 
 
 - Roles are only `superadmin`, `company_admin`, and `employee`.
 - All tenant records use `company_id`; Supabase RLS is the isolation boundary.
-- Employee access additionally depends on active employee status, company status, plan/module entitlement, capability flags, permission-template toggles, employee overrides, and hierarchy scope.
+- Employee access additionally depends on active employee status, company status, plan/module entitlement and feature exclusions, permission-template switches and toggles, employee overrides, and hierarchy scope. Since `20261120`–`20261124` the database enforces these too (row-level security), not only the app; new tenant tables need an explicit policy.
 - Service-role access is server-only and is used for auth administration, cross-user notifications, email logging, and protected platform actions.
 - Never expose `SUPABASE_SERVICE_ROLE_KEY`, Resend encryption keys, tenant Resend API keys, Razorpay secret keys, or Turnstile secret keys to the browser.
 - UI navigation is not authorization. Every privileged API route must guard the request and every SQL function must validate company/actor scope.

@@ -268,12 +268,10 @@ export const PERMISSION_MODULES: Record<PermissionKey, ModuleId> = {
 
 /** Employee capability flags and the module each one belongs to. */
 export const CAPABILITY_MODULES: Record<CapabilityKey, ModuleId> = {
-  hr: "hrms",
   finance: "finance",
   operations: "operations",
   sales: "sales",
   software_engineer: "time_reporting",
-  support: "support",
 };
 
 /**

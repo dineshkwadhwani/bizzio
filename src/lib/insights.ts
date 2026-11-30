@@ -49,7 +49,6 @@ export type InsightContext = {
   canFinance: boolean;
   /** Operations module on, and the employee has Operations (or Finance) access. */
   canOperationsReports: boolean;
-  financeReportsEnabled: boolean;
 };
 
 export function canViewInsight(report: InsightReport, context: InsightContext) {
@@ -59,7 +58,7 @@ export function canViewInsight(report: InsightReport, context: InsightContext) {
     return hasFinanceReportPermission(context.employee, context.toggles, report.permissions[0]);
   }
   if (report.financeReport) {
-    if (!context.canFinance || !context.financeReportsEnabled) return false;
+    if (!context.canFinance) return false;
     return hasFinanceReportPermission(context.employee, context.toggles, report.permissions[0]);
   }
   return report.permissions.some((permission) => hasPermission(context.toggles, permission));

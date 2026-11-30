@@ -117,15 +117,6 @@ export default async function EmployeeAppLayout({
     hasCapability(employee, "operations");
   const canSales =
     moduleEnabled(featureBundle, "operations") && hasCapability(employee, "sales");
-  const { data: financeReportsOverride } = employee
-    ? await supabase
-        .from("company_feature_overrides")
-        .select("enabled")
-        .eq("company_id", employee.company_id)
-        .eq("feature_key", "finance_reports")
-        .maybeSingle()
-    : { data: null };
-  const financeReportsEnabled = financeReportsOverride?.enabled ?? true;
   const { data: salesCycleOverride } = employee
     ? await supabase
         .from("company_feature_overrides")
@@ -371,7 +362,6 @@ export default async function EmployeeAppLayout({
       moduleEnabled(featureBundle, "operations") &&
       (hasCapability(employee, "operations") ||
         hasCapability(employee, "finance")),
-    financeReportsEnabled,
   })) {
     nav.push({
       href: report.href,

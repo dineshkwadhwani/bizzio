@@ -43,6 +43,15 @@ companies already on a plan needs explicit confirmation and is written to
 `plan_change_log`. Always-on modules (Platform, Insights, Notifications,
 Support) are shown locked.
 
+The platform admin moves a company between plans from its page
+(`/superadmin/companies/[id]` → Change plan, `POST /api/superadmin/companies/[id]/plan`).
+The first call lists what the company gains and loses; the change is made on
+confirmation, written to the audit log, and features the new plan excludes are
+switched off in that company's templates. A plan that is off sale cannot be chosen,
+because every access check needs an active plan. Gained modules are available at
+once, but only people whose template switches them on see them; permission
+settings for modules a company loses are kept and work again if it moves back.
+
 The shared approval endpoint (`/api/app/approvals/[stepId]/decide`) also checks the
 plan for everyone who decides, company admins included: the step's module
 (leave → HRMS, timesheet → Time Reporting, expense claim → Expense) must be in
@@ -73,8 +82,9 @@ of truth and has exactly four values: `employee`, `manager`, `director`, and
 `ceo`. Directors are managers for approval purposes. The CEO is the single
 active root and does not require approval for their own leave or expenses.
 
-Capabilities are independent checkboxes: `is_hr`, `is_finance`,
-`is_operations`, `is_sales`, `is_support`, and `is_software_engineer`. An
+The capability flags are `is_finance`, `is_operations`, `is_sales` and
+`is_software_engineer`. They are derived from the employee's template switches by
+database triggers, not set by hand (the HR and Support flags were removed). An
 employee can have multiple capabilities. Hierarchy and capabilities are
 separate; a capability flag never replaces the required module and permission
 checks.
