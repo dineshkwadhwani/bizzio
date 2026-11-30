@@ -74,7 +74,7 @@ export default async function PipelineReportPage({ searchParams }: { searchParam
   const { data: plan } = company?.plan_id
     ? await supabase.from("subscription_plans").select("feature_bundle, is_active").eq("id", company.plan_id).maybeSingle()
     : { data: null };
-  if (!plan?.is_active || !moduleEnabled((plan.feature_bundle ?? {}) as Record<string, any>, "dcr")) {
+  if (!plan?.is_active || !moduleEnabled((plan.feature_bundle ?? {}) as Record<string, any>, "sales")) {
     return <div className="card p-6 text-sm text-ink-500">The DCR module is not enabled for this company.</div>;
   }
 

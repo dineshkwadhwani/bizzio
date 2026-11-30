@@ -47,7 +47,7 @@ export async function GET(request: Request) {
   );
   const { data: company } = await supabase.from("companies").select("plan_id").eq("id", employee.company_id).maybeSingle();
   const { data: plan } = company?.plan_id ? await supabase.from("subscription_plans").select("feature_bundle, is_active").eq("id", company.plan_id).maybeSingle() : { data: null };
-  if (!plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "dcr") || !employee.is_sales || (!hasPermission(toggles, "manage_leads") && !hasPermission(toggles, "submit_dcr"))) return NextResponse.json({ error: "Leads or DCR access is not enabled for this employee" }, { status: 403 });
+  if (!plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "sales") || !employee.is_sales || (!hasPermission(toggles, "manage_leads") && !hasPermission(toggles, "submit_dcr"))) return NextResponse.json({ error: "Leads or DCR access is not enabled for this employee" }, { status: 403 });
 
   if (day) {
     const start = new Date(`${day}T00:00:00.000Z`).toISOString();
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
   );
   const { data: company } = await supabase.from("companies").select("plan_id").eq("id", employee.company_id).maybeSingle();
   const { data: plan } = company?.plan_id ? await supabase.from("subscription_plans").select("feature_bundle, is_active").eq("id", company.plan_id).maybeSingle() : { data: null };
-  if (!plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "dcr") || !employee.is_sales || !hasPermission(toggles, "manage_leads")) return NextResponse.json({ error: "Leads access is not enabled for this employee" }, { status: 403 });
+  if (!plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "sales") || !employee.is_sales || !hasPermission(toggles, "manage_leads")) return NextResponse.json({ error: "Leads access is not enabled for this employee" }, { status: 403 });
 
   const { data: project } = await supabase.from("projects").select("id").eq("id", parsed.data.project_id).eq("company_id", employee.company_id).eq("is_active", true).maybeSingle();
   if (!project) return NextResponse.json({ error: "Select an active project configured by the Company Admin." }, { status: 400 });

@@ -27,7 +27,7 @@ export async function POST() {
   const toggles = effectiveToggles(template?.toggles, (employee as any)?.permission_overrides);
   const { data: company } = await supabase.from("companies").select("plan_id").eq("id", employee.company_id).maybeSingle();
   const { data: plan } = company?.plan_id ? await supabase.from("subscription_plans").select("feature_bundle, is_active").eq("id", company.plan_id).maybeSingle() : { data: null };
-  if (!plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "timesheets") || !employee.is_software_engineer || !toggles.submit_timesheet) {
+  if (!plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "time_reporting") || !employee.is_software_engineer || !toggles.submit_timesheet) {
     return NextResponse.json({ error: "Timesheet access is not enabled for this employee" }, { status: 403 });
   }
 

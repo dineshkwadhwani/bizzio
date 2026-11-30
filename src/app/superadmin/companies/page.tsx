@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { SELLABLE_MODULES } from "@/lib/plans";
+import { moduleEnabled } from "@/lib/permissions";
 import { formatDate } from "@/lib/utils";
 
 export const revalidate = 0;
@@ -80,8 +82,8 @@ export default async function CompaniesListPage({
                 <td className="px-4 py-3 text-ink-600">{c.subscription_plans?.name}</td>
                 <td className="px-4 py-3">
                   <div className="flex max-w-sm flex-wrap gap-1">
-                    {[["hr", "HR"], ["expense", "Expense"], ["finance", "Finance"], ["timesheets", "Timesheets"], ["dcr", "DCR"]].map(([key, label]) => (
-                      <span key={key} className={`badge ${c.subscription_plans?.feature_bundle?.[key] === true ? "bg-pastel-mint text-ink-700" : "bg-ink-100 text-ink-400"}`}>{label}</span>
+                    {SELLABLE_MODULES.map(({ key, label }) => (
+                      <span key={key} className={`badge ${moduleEnabled(c.subscription_plans?.feature_bundle, key) ? "bg-pastel-mint text-ink-700" : "bg-ink-100 text-ink-400"}`}>{label}</span>
                     ))}
                   </div>
                 </td>

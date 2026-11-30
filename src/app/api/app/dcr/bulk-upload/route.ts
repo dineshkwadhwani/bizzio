@@ -43,7 +43,7 @@ async function getDcrEmployee(userId: string) {
   const { data: plan } = company?.plan_id
     ? await supabase.from("subscription_plans").select("feature_bundle, is_active").eq("id", company.plan_id).maybeSingle()
     : { data: null };
-  if (!plan?.is_active || !moduleEnabled((plan.feature_bundle ?? {}) as Record<string, any>, "dcr") || !employee.is_sales || !hasPermission(toggles, "manage_leads")) {
+  if (!plan?.is_active || !moduleEnabled((plan.feature_bundle ?? {}) as Record<string, any>, "sales") || !employee.is_sales || !hasPermission(toggles, "manage_leads")) {
     return { supabase, employee: null, error: "Leads access is not enabled for this employee" };
   }
   return { supabase, employee, error: null };

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertEmployeePermission, requireModule } from "@/lib/auth-guard";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { notifyEmployeeById } from "@/lib/notifications";
 import { formatINR } from "@/lib/utils";
 
@@ -82,7 +82,8 @@ export async function POST(request: Request) {
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  await supabase.from("expense_line_items").insert(
+  // Claim lines are written by the server once the claim itself passed the checks above.
+  await createAdminClient().from("expense_line_items").insert(
     parsed.data.line_items.map((li) => ({ ...li, claim_id: claim.id, company_id: employee.company_id }))
   );
 

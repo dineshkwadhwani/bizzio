@@ -6,6 +6,20 @@ import { redirect } from "next/navigation";
 import { DashboardShell, type DashboardIdentity, type NavItem } from "@/components/layout/DashboardShell";
 import { createClient } from "@/lib/supabase/server";
 import { moduleSection, sortNavByModule } from "@/lib/modules";
+import { moduleEnabled, type ModuleKey } from "@/lib/permissions";
+
+/** Admin screens that belong to a plan-specific module. Everything else is always shown. */
+const ADMIN_NAV_MODULES: Record<string, ModuleKey> = {
+  "/admin/employees": "hrms",
+  "/admin/departments": "hrms",
+  "/admin/titles": "hrms",
+  "/admin/holiday-calendar": "hrms",
+  "/admin/leave-types": "hrms",
+  "/admin/approval-settings": "hrms",
+  "/admin/projects": "time_reporting",
+  "/admin/account-heads": "finance",
+  "/admin/expense-categories": "expense",
+};
 
 const platform = moduleSection("platform");
 const hrms = moduleSection("hrms");
@@ -49,7 +63,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (user && companyPlan?.status !== "active") redirect("/login?company_inactive=1");
   const bundle = (companyPlan?.subscription_plans as { feature_bundle?: Record<string, boolean> } | null)?.feature_bundle ?? {};
   const customEmailEnabled = bundle.custom_email_domain === true;
-  const navItems = sortNavByModule([...(bundle.payroll === true ? [{ href: "/admin/payroll", label: "Configure Salary", icon: "Receipt", section: moduleSection("payroll") } as NavItem] : []), ...(customEmailEnabled ? NAV : NAV.filter((item) => item.href !== "/admin/email-settings"))]);
+  const planModules = (item: NavItem) => ADMIN_NAV_MODULES[item.href];
+  const visibleNav = NAV.filter((item) => {
+    if (item.href === "/admin/email-settings") return customEmailEnabled;
+    const required = planModules(item);
+    return !required || moduleEnabled(bundle, required);
+  });
+  const navItems = sortNavByModule([...(moduleEnabled(bundle, "payroll") ? [{ href: "/admin/payroll", label: "Configure Salary", icon: "Receipt", section: moduleSection("payroll") } as NavItem] : []), ...visibleNav]);
   const metadata = user?.user_metadata ?? {};
   const initialIdentity: DashboardIdentity | null = user ? {
     name: employee?.name ?? metadata.full_name ?? metadata.name ?? user.email ?? "User",

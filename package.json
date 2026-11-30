@@ -9,7 +9,8 @@
     "lint": "next lint",
     "seed:superadmin": "tsx scripts/seed-superadmin.ts",
     "check:modules": "tsx scripts/check-module-registry.ts",
-    "check:access": "tsx scripts/check-route-access.ts"
+    "check:access": "tsx scripts/check-route-access.ts",
+    "check:plans": "tsx scripts/check-plans.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",

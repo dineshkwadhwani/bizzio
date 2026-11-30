@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   if (denied) return denied;
 
   const admin = createAdminClient();
-  const moduleCompanies = await companyIdsWithModule(admin, "dcr");
+  const moduleCompanies = await companyIdsWithModule(admin, "sales");
   const employeeCompanies = await companyIdsWithNotificationEnabled(admin, moduleCompanies, "dcr_daily_reminder");
   const managerCompanies = await companyIdsWithNotificationEnabled(admin, moduleCompanies, "dcr_manager_reminder");
   const companyIds = [...new Set([...employeeCompanies, ...managerCompanies])];

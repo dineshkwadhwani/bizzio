@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   if (day !== lastDay) return NextResponse.json({ ok: true, reminded: 0, skipped: "Reminders run on the last day of the month." });
 
   const admin = createAdminClient();
-  const moduleCompanies = await companyIdsWithModule(admin, "timesheets");
+  const moduleCompanies = await companyIdsWithModule(admin, "time_reporting");
   const employeeCompanies = await companyIdsWithNotificationEnabled(admin, moduleCompanies, "timesheet_month_end_reminder");
   const managerCompanies = await companyIdsWithNotificationEnabled(admin, moduleCompanies, "timesheet_manager_reminder");
   const companyIds = [...new Set([...employeeCompanies, ...managerCompanies])];

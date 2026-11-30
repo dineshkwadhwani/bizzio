@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireFinance } from "@/lib/auth-guard";
+import { requirePayments } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import {
   ensureInvoiceIssuedJournal,
@@ -24,7 +24,7 @@ const ReceiptSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const guard = await requireFinance("finance_receive_payments");
+    const guard = await requirePayments("finance_receive_payments");
     const parsed = ReceiptSchema.safeParse(await request.json());
     if (!parsed.success)
       return NextResponse.json(

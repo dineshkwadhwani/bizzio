@@ -91,30 +91,35 @@ export default async function EmployeeDashboard() {
     : { data: null };
 
   const canFillTimesheet =
-    moduleEnabled(featureBundle, "timesheets") &&
+    moduleEnabled(featureBundle, "time_reporting") &&
     hasCapability(employee, "software_engineer") &&
     hasPermission(toggles, "submit_timesheet");
   const canFillDcr =
-    moduleEnabled(featureBundle, "dcr") &&
+    moduleEnabled(featureBundle, "sales") &&
     hasCapability(employee, "sales") &&
     hasPermission(toggles, "submit_dcr");
   const canCreateExpense =
     moduleEnabled(featureBundle, "expense") &&
     hasPermission(toggles, "raise_expense");
   const canSales =
-    moduleEnabled(featureBundle, "finance") && hasCapability(employee, "sales");
+    moduleEnabled(featureBundle, "operations") && hasCapability(employee, "sales");
   const canFinance =
     moduleEnabled(featureBundle, "finance") &&
     hasCapability(employee, "finance");
   const canOperations =
-    moduleEnabled(featureBundle, "finance") &&
+    moduleEnabled(featureBundle, "operations") &&
     hasCapability(employee, "operations");
+  const canPayments =
+    (moduleEnabled(featureBundle, "operations") ||
+      moduleEnabled(featureBundle, "finance")) &&
+    (hasCapability(employee, "operations") || hasCapability(employee, "finance"));
   const isManager =
     ["manager", "director", "ceo"].includes(employee?.hierarchy_role ?? "") ||
     employee?.is_manager === true;
   const canApproveExpense =
     isManager && hasPermission(toggles, "approve_expenses");
-  const canApproveLeave = isManager && hasPermission(toggles, "approve_leave");
+  const hrmsOn = moduleEnabled(featureBundle, "hrms");
+  const canApproveLeave = hrmsOn && isManager && hasPermission(toggles, "approve_leave");
   const myTasks = await loadMyTasks(supabase, employee, {
     canFillTimesheet,
     canFillDcr,
@@ -170,6 +175,7 @@ export default async function EmployeeDashboard() {
       <MyTasks tasks={myTasks} />
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {hrmsOn && (
         <Link
           href="/app/attendance"
           className="group card relative overflow-hidden transition hover:-translate-y-0.5 hover:shadow-card-hover"
@@ -194,7 +200,8 @@ export default async function EmployeeDashboard() {
                 : "Checked out"}
           </p>
         </Link>
-        {hasPermission(toggles, "apply_leave") && (
+        )}
+        {hrmsOn && hasPermission(toggles, "apply_leave") && (
           <ActionTile
             href="/app/leave/new"
             label="Apply for Leave"
@@ -231,7 +238,7 @@ export default async function EmployeeDashboard() {
               tone="green"
             />
           )}
-        {hasPermission(toggles, "view_attendance_reports") && (
+        {hrmsOn && hasPermission(toggles, "view_attendance_reports") && (
           <ActionTile
             href="/app/reports/attendance"
             label="Attendance Report"
@@ -240,7 +247,7 @@ export default async function EmployeeDashboard() {
             tone="blue"
           />
         )}
-        {hasPermission(toggles, "view_leave_reports") && (
+        {hrmsOn && hasPermission(toggles, "view_leave_reports") && (
           <ActionTile
             href="/app/reports/leave"
             label="Leave Report"
@@ -267,7 +274,7 @@ export default async function EmployeeDashboard() {
             tone="orange"
           />
         )}
-        {canFinance && hasPermission(toggles, "finance_make_payments") && (
+        {canPayments && hasPermission(toggles, "finance_make_payments") && (
           <ActionTile
             href="/app/finance/payments"
             label="Make Payment"
@@ -276,7 +283,7 @@ export default async function EmployeeDashboard() {
             tone="blue"
           />
         )}
-        {canFinance && hasPermission(toggles, "finance_receive_payments") && (
+        {canPayments && hasPermission(toggles, "finance_receive_payments") && (
           <ActionTile
             href="/app/finance/receive-payments"
             label="Receive Payment"

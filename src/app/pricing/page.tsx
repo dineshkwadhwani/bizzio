@@ -4,20 +4,9 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { createClient } from "@/lib/supabase/server";
 import { formatINR } from "@/lib/utils";
+import { planFeatureLabels } from "@/lib/plans";
 
 export const revalidate = 0;
-
-const FEATURE_LABELS: Record<string, string> = {
-  attendance_tracking: "Attendance Tracking",
-  leave_management: "Leave Management",
-  timesheet: "Weekly Timesheet",
-  dcr: "Daily Call Report (DCR)",
-  expense_reimbursement: "Expense Reimbursement",
-  accounting_vendor_po: "Vendor Management & POs",
-  accounting_customer_invoice: "Quotation → SO → Invoice",
-  gst_support: "GST-ready billing",
-  bank_statement_import: "Bank Statement Import"
-};
 
 export default async function PricingPage() {
   const supabase = createClient();
@@ -37,9 +26,7 @@ export default async function PricingPage() {
 
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {plans?.map((plan) => {
-            const features = Object.entries(plan.feature_bundle ?? {})
-              .filter(([, enabled]) => enabled)
-              .map(([key]) => FEATURE_LABELS[key] ?? key);
+            const features = planFeatureLabels(plan.feature_bundle);
 
             return (
               <div
@@ -52,6 +39,7 @@ export default async function PricingPage() {
                   </span>
                 )}
                 <h3 className="text-xl font-bold text-ink-900">{plan.name}</h3>
+                {plan.description && <p className="mt-1 text-sm text-ink-600">{plan.description}</p>}
                 <p className="mt-2">
                   <span className="text-3xl font-extrabold text-ink-900">
                     {plan.offer_price === 0 ? "Free" : formatINR(plan.offer_price)}

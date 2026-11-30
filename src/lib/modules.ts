@@ -13,8 +13,11 @@ export type ModuleId =
   | "hrms"
   | "payroll"
   | "time_reporting"
+  | "expense"
+  | "sales"
   | "operations"
   | "finance"
+  | "travel_expenses"
   | "insights"
   | "notifications"
   | "support";
@@ -23,12 +26,15 @@ export const MODULES: Record<ModuleId, { label: string; description: string; ord
   platform: { label: "Platform", description: "Registration, authentication, plans, branding, permissions, approvals, dashboards, help and platform administration. Always on.", order: 0 },
   hrms: { label: "HRMS", description: "Departments, titles, employees, hierarchy, attendance, leave and holidays.", order: 1 },
   payroll: { label: "Payroll", description: "Salary setup, payroll calculation, payslips and salary payment.", order: 2 },
-  time_reporting: { label: "Time Reporting", description: "Projects, timesheets and daily call reports (DCR).", order: 3 },
-  operations: { label: "Operations", description: "Sales (leads, quotations, orders, invoices) and purchase (orders, invoices), customers and vendors.", order: 4 },
-  finance: { label: "Finance", description: "Chart of accounts, expense management, payments, receipts, bank import and accounting.", order: 5 },
-  insights: { label: "Insights", description: "Every report in one place; each report is owned by its functional module.", order: 6 },
-  notifications: { label: "Notifications", description: "Notification and email configuration, in-app notifications and delivery logs.", order: 7 },
-  support: { label: "Support", description: "Bug and enhancement tickets raised by users and managed by the platform admin. Available on every plan.", order: 8 },
+  time_reporting: { label: "Time Reporting", description: "Projects and timesheets.", order: 3 },
+  expense: { label: "Expense", description: "Employee expense claims, approvals and reimbursement.", order: 4 },
+  sales: { label: "Sales", description: "Leads, daily call reports (DCR) and the sales pipeline.", order: 5 },
+  operations: { label: "Operations", description: "Quotations, sales orders and invoices, purchase orders and invoices, customers, vendors and the payments on those documents.", order: 6 },
+  finance: { label: "Finance", description: "Chart of accounts, bank import, ad-hoc entries, journals and finance reports. Accounting itself posts for every plan; this module adds the screens.", order: 7 },
+  travel_expenses: { label: "Travel Expenses", description: "Travel expense management. Planned; not built yet.", order: 8 },
+  insights: { label: "Insights", description: "Every report in one place; each report is owned by its functional module.", order: 9 },
+  notifications: { label: "Notifications", description: "Notification and email configuration, in-app notifications and delivery logs.", order: 10 },
+  support: { label: "Support", description: "Bug and enhancement tickets raised by users and managed by the platform admin. Available on every plan.", order: 11 },
 };
 
 export const MODULE_ORDER = (Object.keys(MODULES) as ModuleId[]).sort((a, b) => MODULES[a].order - MODULES[b].order);
@@ -70,7 +76,7 @@ export const ROUTE_RULES: RouteRule[] = [
   { path: "/api/app/approvals", module: "platform" },
   { path: "/api/admin/approvals", module: "platform" },
   { path: "/api/admin/companies", module: "platform" },
-  { path: "/api/admin/plans", module: "platform" },
+  { path: "/api/superadmin/plans", module: "platform" },
   { path: "/api/admin/permission-templates", module: "platform" },
   { path: "/api/superadmin/companies", module: "platform" },
   { path: "/api/superadmin/coupons", module: "platform" },
@@ -94,35 +100,38 @@ export const ROUTE_RULES: RouteRule[] = [
   { path: "/api/admin/employees", module: "hrms" },
   { path: "/api/admin/holidays", module: "hrms" },
 
-  // ───────────────────────────── Payroll (salary payment also needs Finance)
+  // ───────────────────────────── Payroll (works without Finance; accounting posts quietly)
   { path: "/app/payroll", module: "payroll" },
   { path: "/payslip", module: "payroll" },
   { path: "/admin/payroll", module: "payroll" },
-  { path: "/app/finance/salary", module: "payroll", requires: ["finance"] },
+  { path: "/app/finance/salary", module: "payroll" },
   { path: "/api/admin/payroll", module: "payroll" },
-  { path: "/api/app/finance/salary", module: "payroll", requires: ["finance"] },
+  { path: "/api/app/finance/salary", module: "payroll" },
 
-  // ───────────────────────────── Time Reporting
+  // ───────────────────────────── Time Reporting (timesheets and projects)
   { path: "/app/timesheet", module: "time_reporting" },
-  { path: "/app/dcr", module: "time_reporting" },
   { path: "/app/reports/timesheets", module: "time_reporting" },
-  { path: "/app/reports/dcr", module: "time_reporting" },
   { path: "/admin/projects", module: "time_reporting" },
   { path: "/api/app/timesheet", module: "time_reporting" },
-  { path: "/api/app/dcr/create", module: "time_reporting" },
-  { path: "/api/app/dcr/range", module: "time_reporting" },
-  { path: "/api/app/dcr/[leadId]/interactions", module: "time_reporting" },
   { path: "/api/admin/projects", module: "time_reporting" },
   { path: "/api/cron/timesheet-reminders", module: "time_reporting", requires: ["notifications"] },
-  { path: "/api/cron/dcr-reminders", module: "time_reporting", requires: ["notifications"] },
 
-  // ───────────────────────────── Operations — Sales
-  // Leads belong to Sales. The lead API still lives under /api/app/dcr and
-  // serves both leads (here) and DCR interactions (Time Reporting above).
-  { path: "/app/leads", module: "operations", area: "sales" },
-  { path: "/app/dcr/bulk-upload", module: "operations", area: "sales" },
-  { path: "/api/app/dcr", module: "operations", area: "sales" },
-  { path: "/app/reports/follow-up", module: "operations", area: "sales" },
+  // ───────────────────────────── Sales (leads, DCR, pipeline)
+  { path: "/app/leads", module: "sales" },
+  { path: "/app/dcr", module: "sales" },
+  { path: "/app/reports/dcr", module: "sales" },
+  { path: "/app/reports/follow-up", module: "sales" },
+  { path: "/api/app/dcr", module: "sales" },
+  { path: "/api/cron/dcr-reminders", module: "sales", requires: ["notifications"] },
+
+  // ───────────────────────────── Expense
+  { path: "/app/expenses", module: "expense" },
+  { path: "/app/finance/expense-claims", module: "expense" },
+  { path: "/admin/expense-categories", module: "expense" },
+  { path: "/api/app/expenses", module: "expense" },
+  { path: "/api/app/finance/expense-claims", module: "expense" },
+
+  // ───────────────────────────── Operations — sales documents
   { path: "/app/finance/quotations", module: "operations", area: "sales" },
   { path: "/app/finance/sales-orders", module: "operations", area: "sales" },
   { path: "/app/finance/invoices", module: "operations", area: "sales" },
@@ -142,30 +151,28 @@ export const ROUTE_RULES: RouteRule[] = [
   { path: "/app/finance/vendors", module: "operations" },
   { path: "/api/app/finance/customers", module: "operations" },
   { path: "/api/app/finance/vendors", module: "operations" },
+  // ───────────────────────────── Operations — payments on its documents
+  // Receipts, advances and vendor payments belong to Operations so a company
+  // without Finance can still close invoices and bills. The standalone (non
+  // document) options inside these screens need the Finance module.
+  { path: "/app/finance/payments", module: "operations" },
+  { path: "/app/finance/receive-payments", module: "operations" },
+  { path: "/api/app/finance/receive-payments", module: "operations" },
+  { path: "/api/app/finance/receipts", module: "operations" },
+  { path: "/api/app/finance/customer-advances", module: "operations" },
+  { path: "/api/app/finance/po/[id]/payment", module: "operations" },
+  { path: "/api/app/finance/purchase-invoices/[id]/payment", module: "operations" },
+  { path: "/api/app/finance/invoices/[id]/advance-payment", module: "operations" },
 
   // ───────────────────────────── Finance
   { path: "/app/finance", module: "finance", exact: true },
-  { path: "/app/finance/payments", module: "finance" },
-  { path: "/app/finance/receive-payments", module: "finance" },
   { path: "/app/finance/adhoc-entries", module: "finance" },
   { path: "/app/finance/bank-import", module: "finance" },
-  { path: "/app/finance/expense-claims", module: "finance" },
   { path: "/app/finance/reports", module: "finance" },
-  { path: "/app/expenses", module: "finance" },
   { path: "/admin/account-heads", module: "finance" },
-  { path: "/admin/expense-categories", module: "finance" },
   { path: "/api/admin/account-heads", module: "finance" },
-  { path: "/api/app/expenses", module: "finance" },
-  { path: "/api/app/finance/expense-claims", module: "finance" },
-  { path: "/api/app/finance/receive-payments", module: "finance" },
-  { path: "/api/app/finance/receipts", module: "finance" },
-  { path: "/api/app/finance/customer-advances", module: "finance" },
   { path: "/api/app/finance/bank-import", module: "finance" },
   { path: "/api/app/finance/ledger-entries", module: "finance" },
-  // Payments made inside Operations documents are Finance actions.
-  { path: "/api/app/finance/po/[id]/payment", module: "finance" },
-  { path: "/api/app/finance/purchase-invoices/[id]/payment", module: "finance" },
-  { path: "/api/app/finance/invoices/[id]/advance-payment", module: "finance" },
 
   // ───────────────────────────── Insights
   { path: "/app/reports", module: "insights", exact: true },
@@ -222,9 +229,9 @@ export const PERMISSION_MODULES: Record<PermissionKey, ModuleId> = {
   mark_attendance: "hrms",
   apply_leave: "hrms",
   approve_leave: "hrms",
-  raise_expense: "finance",
-  approve_expenses: "finance",
-  pay_expenses: "finance",
+  raise_expense: "expense",
+  approve_expenses: "expense",
+  pay_expenses: "expense",
   operations_vendors: "operations",
   operations_customers: "operations",
   operations_purchase_orders: "operations",
@@ -232,16 +239,17 @@ export const PERMISSION_MODULES: Record<PermissionKey, ModuleId> = {
   operations_sales_orders: "operations",
   operations_sales_invoices: "operations",
   edit_invoices: "operations",
-  manage_leads: "operations",
-  view_all_leads: "operations",
+  manage_leads: "sales",
+  view_all_leads: "sales",
   sales_quotations: "operations",
-  submit_dcr: "time_reporting",
-  finance_make_payments: "finance",
-  finance_receive_payments: "finance",
+  submit_dcr: "sales",
+  // Payments on invoices, purchase orders and bills. Standalone payments need Finance.
+  finance_make_payments: "operations",
+  finance_receive_payments: "operations",
   finance_salary: "payroll",
   finance_adhoc_entries: "finance",
   finance_bank_import: "finance",
-  finance_expense_claims: "finance",
+  finance_expense_claims: "expense",
   edit_transactions: "finance",
   view_finance_journal_report: "finance",
   view_finance_transaction_report: "finance",
@@ -253,8 +261,8 @@ export const PERMISSION_MODULES: Record<PermissionKey, ModuleId> = {
   view_leave_reports: "hrms",
   view_timesheet_reports: "time_reporting",
   view_payroll_reports: "payroll",
-  view_dcr_reports: "time_reporting",
-  view_follow_up_reports: "operations",
+  view_dcr_reports: "sales",
+  view_follow_up_reports: "sales",
   submit_timesheet: "time_reporting",
 };
 
@@ -263,7 +271,7 @@ export const CAPABILITY_MODULES: Record<CapabilityKey, ModuleId> = {
   hr: "hrms",
   finance: "finance",
   operations: "operations",
-  sales: "operations",
+  sales: "sales",
   software_engineer: "time_reporting",
   support: "support",
 };
@@ -274,10 +282,10 @@ export const CAPABILITY_MODULES: Record<CapabilityKey, ModuleId> = {
  */
 export const LEGACY_PACKAGE_KEY_MODULES: Record<string, ModuleId[]> = {
   hr: ["hrms"],
-  expense: ["finance"],
+  expense: ["expense"],
   finance: ["finance", "operations"],
   timesheets: ["time_reporting"],
-  dcr: ["time_reporting", "operations"],
+  dcr: ["sales"],
   payroll: ["payroll"],
   custom_email_domain: ["notifications"],
 };
@@ -302,8 +310,10 @@ export function sortNavByModule<T extends { section?: string }>(items: T[]): T[]
 export const MODULE_ACCESS_MODULES: Record<ModuleAccessKey, ModuleId> = {
   access_finance: "finance",
   access_operations: "operations",
-  access_sales: "operations",
+  access_sales: "sales",
   access_time_reporting: "time_reporting",
+  access_expense: "expense",
+  access_payroll: "payroll",
 };
 
 /** What every signed-in user gets without any permission; templates list these as read-only. */

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth-guard";
+import { assertGuardModule, requireRole } from "@/lib/auth-guard";
+import { saveCompensation, splitCompensation } from "@/lib/compensation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { writeAuditLog } from "@/lib/audit-log";
 
@@ -45,6 +46,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   if (guard.profile.role === "company_admin" && guard.profile.company_id !== employee.company_id) {
     return NextResponse.json({ error: "You cannot edit an employee from another company" }, { status: 403 });
   }
+  try { await assertGuardModule(guard, employee.company_id, "hrms"); } catch (res) { return res as Response; }
 
   const data = parsed.data;
   const employeeCode = data.employee_type
@@ -81,10 +83,11 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     titlePermissionTemplateId = title?.default_permission_template_id ?? null;
   }
 
+  const { rest: employeeFields, compensation } = splitCompensation(data);
   const { data: updated, error } = await admin
     .from("employees")
     .update({
-      ...data,
+      ...employeeFields,
       ...(data.title_id ? { permission_template_id: titlePermissionTemplateId } : {}),
       ...(data.employee_type ? { employee_code: employeeCode } : {}),
       ...(hierarchy_role ? {
@@ -104,6 +107,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       : error.message;
     return NextResponse.json({ error: message }, { status: 400 });
   }
+  const compensationError = await saveCompensation(admin, employee.company_id, employee.id, compensation);
+  if (compensationError) return NextResponse.json({ error: "The employee was saved, but the salary details could not be." }, { status: 500 });
   await writeAuditLog({ superadminUserId: guard.user.id, companyId: employee.company_id, actionType: "employee_access_updated", entityType: "employee", entityId: employee.id, details: { changed_fields: Object.keys(data), hierarchy_role: updated.hierarchy_role, capabilities: { is_finance: updated.is_finance, is_hr: updated.is_hr, is_software_engineer: updated.is_software_engineer, is_sales: updated.is_sales, is_operations: updated.is_operations, is_support: updated.is_support } } });
   return NextResponse.json({ employee: updated });
 }

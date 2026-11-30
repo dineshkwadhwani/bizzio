@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireFinance, requireRole } from "@/lib/auth-guard";
+import { assertCompanyModule, requireExpenseProcessing, requireRole } from "@/lib/auth-guard";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { effectiveToggles } from "@/lib/permissions";
 import { canViewExpenseClaim, getExpenseClaimVisibility } from "@/lib/expense-visibility";
@@ -14,6 +14,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
       ? await supabase.from("employees").select("id, company_id, hierarchy_role, is_finance, permission_overrides, permission_templates(toggles)").eq("user_id", guard.user.id).single()
       : { data: null };
     const companyId = employee?.company_id ?? guard.profile.company_id;
+    await assertCompanyModule(supabase, companyId, "expense");
     const { data: claim, error } = await supabase.from("expense_claims").select("*, employees(id, name, email, reporting_manager_id), expense_line_items(*, account_heads(name))").eq("id", params.id).eq("company_id", companyId).single();
     if (error || !claim) return NextResponse.json({ error: "Expense claim not found." }, { status: 404 });
     const visibility = await getExpenseClaimVisibility(supabase, employee as any, guard.profile.role, companyId);
@@ -37,7 +38,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
-    const guard = await requireFinance("finance_expense_claims");
+    const guard = await requireExpenseProcessing("finance_expense_claims");
     const body = await request.json();
     const supabase = createClient();
     const { data: claim } = await supabase.from("expense_claims").select("id, status, claim_notes").eq("id", params.id).eq("company_id", guard.employee.company_id).single();

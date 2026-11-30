@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth-guard";
+import { requireRole, assertCompanyModule } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { canViewExpenseClaim, getExpenseClaimVisibility } from "@/lib/expense-visibility";
 
@@ -13,6 +13,7 @@ export async function GET() {
       ? await supabase.from("employees").select("id, company_id, hierarchy_role, is_finance, permission_overrides, permission_templates(toggles)").eq("user_id", guard.user.id).single()
       : { data: null };
     const companyId = employee?.company_id ?? guard.profile.company_id;
+    await assertCompanyModule(supabase, companyId, "expense");
     const visibility = await getExpenseClaimVisibility(supabase, employee as any, guard.profile.role, companyId);
     if (!visibility.canList) return NextResponse.json({ error: "You do not have permission to view expense claims." }, { status: 403 });
     const { data: claims, error } = await supabase

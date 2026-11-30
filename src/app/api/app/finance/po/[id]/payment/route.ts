@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireFinance } from "@/lib/auth-guard";
+import { requirePayments } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { findPaymentAccount } from "@/lib/finance-ledger";
 
@@ -24,7 +24,7 @@ export async function GET(
   { params }: { params: { id: string } },
 ) {
   try {
-    const guard = await requireFinance("finance_make_payments");
+    const guard = await requirePayments("finance_make_payments");
     const supabase = createClient();
     const { data: payments, error } = await supabase
       .from("purchase_order_payments")
@@ -60,7 +60,7 @@ export async function POST(
   { params }: { params: { id: string } },
 ) {
   try {
-    const guard = await requireFinance("finance_make_payments");
+    const guard = await requirePayments("finance_make_payments");
     const parsed = PaymentSchema.safeParse(await request.json());
     if (!parsed.success)
       return NextResponse.json(

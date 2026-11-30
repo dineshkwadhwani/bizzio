@@ -12,6 +12,7 @@ const PERMISSION_LABELS: Record<string, string> = Object.fromEntries([
 
 export default function PermissionTemplatesPage() {
   const [templates, setTemplates] = useState<any[]>([]);
+  const [locked, setLocked] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [toggles, setToggles] = useState<Record<string, boolean>>(() => completePermissionSet({}));
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -30,6 +31,7 @@ export default function PermissionTemplatesPage() {
     }
     setLoadError(null);
     setTemplates(result.templates ?? []);
+    setLocked(result.locked ?? []);
   }
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -83,7 +85,7 @@ export default function PermissionTemplatesPage() {
       <BackButton href="/admin/dashboard" label="Back to Dashboard" />
       <h1 className="text-2xl font-bold text-ink-900">Permission Templates</h1>
       <p className="mt-1 text-sm text-ink-500">
-        Each title uses one template. Switch a module on to give everyone with that title access to it, then choose what they can do inside it.
+        Each title uses one template. Switch a module on to give everyone with that title access to it, then choose what they can do inside it. Anything marked &quot;Not in your plan&quot; is part of a package you have not subscribed to.
       </p>
       {loadError && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Could not load permission templates: {loadError}</p>}
 
@@ -92,7 +94,7 @@ export default function PermissionTemplatesPage() {
           <label className="label">Template Name</label>
           <input className="input max-w-xs" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
-        <PermissionMatrix toggles={toggles} onChange={(key, enabled) => setToggles((prev) => ({ ...prev, [key]: enabled }))} columns="sm:grid-cols-3" />
+        <PermissionMatrix toggles={toggles} onChange={(key, enabled) => setToggles((prev) => ({ ...prev, [key]: enabled }))} columns="sm:grid-cols-3" locked={locked} />
         {saveError && <p className="text-sm text-red-600">Could not create the template: {saveError}</p>}
         <button className="btn-primary">Save Template</button>
       </form>
@@ -106,7 +108,7 @@ export default function PermissionTemplatesPage() {
                   <label className="label" htmlFor={`edit-template-name-${t.id}`}>Template Name</label>
                   <input id={`edit-template-name-${t.id}`} className="input" value={editName} onChange={(e) => setEditName(e.target.value)} />
                 </div>
-                <PermissionMatrix toggles={editToggles} onChange={(key, enabled) => setEditToggles((prev) => ({ ...prev, [key]: enabled }))} />
+                <PermissionMatrix toggles={editToggles} onChange={(key, enabled) => setEditToggles((prev) => ({ ...prev, [key]: enabled }))} locked={locked} />
                 {editError && <p className="text-sm text-red-600">{editError}</p>}
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="btn-primary" onClick={() => void saveEdit(t.id)}>Save Changes</button>

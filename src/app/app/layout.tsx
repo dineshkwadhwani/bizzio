@@ -113,10 +113,10 @@ export default async function EmployeeAppLayout({
     moduleEnabled(featureBundle, "finance") &&
     hasCapability(employee, "finance");
   const canOperations =
-    moduleEnabled(featureBundle, "finance") &&
+    moduleEnabled(featureBundle, "operations") &&
     hasCapability(employee, "operations");
   const canSales =
-    moduleEnabled(featureBundle, "finance") && hasCapability(employee, "sales");
+    moduleEnabled(featureBundle, "operations") && hasCapability(employee, "sales");
   const { data: financeReportsOverride } = employee
     ? await supabase
         .from("company_feature_overrides")
@@ -173,20 +173,14 @@ export default async function EmployeeAppLayout({
       icon: "User",
       section: moduleSection("hrms"),
     },
-    {
-      href: "/app/attendance",
-      label: "Attendance",
-      icon: "Clock",
-      section: moduleSection("hrms"),
-    },
-    {
-      href: "/app/directory",
-      label: "Directory",
-      icon: "Users",
-      section: moduleSection("hrms"),
-    },
+    ...(moduleEnabled(featureBundle, "hrms")
+      ? [
+          { href: "/app/attendance", label: "Attendance", icon: "Clock" as const, section: moduleSection("hrms") },
+          { href: "/app/directory", label: "Directory", icon: "Users" as const, section: moduleSection("hrms") },
+        ]
+      : []),
   ];
-  if (hasPermission(toggles, "apply_leave"))
+  if (moduleEnabled(featureBundle, "hrms") && hasPermission(toggles, "apply_leave"))
     nav.push({
       href: "/app/leave",
       label: "Leave",
@@ -195,7 +189,7 @@ export default async function EmployeeAppLayout({
     });
 
   if (
-    moduleEnabled(featureBundle, "timesheets") &&
+    moduleEnabled(featureBundle, "time_reporting") &&
     hasCapability(employee, "software_engineer") &&
     hasPermission(toggles, "submit_timesheet")
   ) {
@@ -207,12 +201,12 @@ export default async function EmployeeAppLayout({
     });
   }
   if (
-    moduleEnabled(featureBundle, "dcr") &&
+    moduleEnabled(featureBundle, "sales") &&
     hasCapability(employee, "sales") &&
     (hasPermission(toggles, "manage_leads") || hasPermission(toggles, "submit_dcr"))
   ) {
-    if (hasPermission(toggles, "manage_leads")) nav.push({ href: "/app/leads", label: "Leads", icon: "Users", section: moduleSection("operations") });
-    if (hasPermission(toggles, "submit_dcr")) nav.push({ href: "/app/dcr/create", label: "DCR", icon: "PhoneCall", section: moduleSection("time_reporting") });
+    if (hasPermission(toggles, "manage_leads")) nav.push({ href: "/app/leads", label: "Leads", icon: "Users", section: moduleSection("sales") });
+    if (hasPermission(toggles, "submit_dcr")) nav.push({ href: "/app/dcr/create", label: "DCR", icon: "PhoneCall", section: moduleSection("sales") });
   }
   const canApprove =
     ["manager", "director"].includes(employee?.hierarchy_role ?? "") &&
@@ -293,68 +287,72 @@ export default async function EmployeeAppLayout({
       });
     }
   }
-  if (canFinance) {
+  // Payments on invoices, purchase orders and bills belong to Operations;
+  // salary to Payroll; claim processing to Expense. Finance owns the rest.
+  const canPayments =
+    (moduleEnabled(featureBundle, "operations") ||
+      moduleEnabled(featureBundle, "finance")) &&
+    (hasCapability(employee, "operations") || hasCapability(employee, "finance"));
+  const canPayroll =
+    moduleEnabled(featureBundle, "payroll") &&
+    (hasCapability(employee, "finance") || toggles.access_payroll === true);
+  const canProcessExpenses =
+    moduleEnabled(featureBundle, "expense") &&
+    (hasCapability(employee, "finance") || toggles.access_expense === true);
+  if (canPayments) {
     if (hasPermission(toggles, "finance_make_payments"))
       nav.push({
         href: "/app/finance/payments",
         label: "Make Payments",
         icon: "CreditCard",
-        section: "Finance",
+        section: moduleSection("operations"),
       });
     if (hasPermission(toggles, "finance_receive_payments"))
       nav.push({
         href: "/app/finance/receive-payments",
         label: "Receive Payments",
         icon: "CreditCard",
-        section: "Finance",
+        section: moduleSection("operations"),
       });
-    if (
-      moduleEnabled(featureBundle, "payroll") &&
-      hasPermission(toggles, "finance_salary")
-    )
-      nav.push({
-        href: "/app/finance/salary",
-        label: "Salary",
-        icon: "Landmark",
-        section: moduleSection("payroll"),
-      });
+  }
+  if (canPayroll && hasPermission(toggles, "finance_salary"))
+    nav.push({
+      href: "/app/finance/salary",
+      label: "Salary",
+      icon: "Landmark",
+      section: moduleSection("payroll"),
+    });
+  if (canFinance) {
     if (hasPermission(toggles, "finance_adhoc_entries"))
       nav.push({
         href: "/app/finance/adhoc-entries",
         label: "Ad-hoc Entries",
         icon: "Landmark",
-        section: "Finance",
+        section: moduleSection("finance"),
       });
     if (hasPermission(toggles, "finance_bank_import"))
       nav.push({
         href: "/app/finance/bank-import",
         label: "Bank Import",
         icon: "Landmark",
-        section: "Finance",
-      });
-    if (
-      hasPermission(toggles, "finance_expense_claims") ||
-      hasPermission(toggles, "raise_expense")
-    )
-      nav.push({
-        href: "/app/finance/expense-claims",
-        label: "Expense Claims",
-        icon: "ReceiptText",
-        section: "Finance",
+        section: moduleSection("finance"),
       });
   }
   const canReviewHierarchyClaims = ["manager", "director", "ceo"].includes(
     employee?.hierarchy_role ?? "",
   );
   if (
-    canReviewHierarchyClaims &&
-    !nav.some((item) => item.href === "/app/finance/expense-claims")
+    moduleEnabled(featureBundle, "expense") &&
+    ((canProcessExpenses &&
+      (hasPermission(toggles, "finance_expense_claims") ||
+        hasPermission(toggles, "raise_expense"))) ||
+      canReviewHierarchyClaims)
   ) {
     nav.push({
       href: "/app/finance/expense-claims",
       label: "Expense Claims",
       icon: "ReceiptText",
-      section: "Finance",
+      section: moduleSection("expense"),
     });
   }
   if (moduleEnabled(featureBundle, "expense"))
@@ -362,13 +360,17 @@ export default async function EmployeeAppLayout({
       href: "/app/expenses",
       label: "Expenses",
       icon: "ReceiptText",
-      section: "Finance",
+      section: moduleSection("expense"),
     });
   for (const report of visibleInsightReports({
     employee,
     toggles,
     featureBundle,
     canFinance,
+    canOperationsReports:
+      moduleEnabled(featureBundle, "operations") &&
+      (hasCapability(employee, "operations") ||
+        hasCapability(employee, "finance")),
     financeReportsEnabled,
   })) {
     nav.push({

@@ -1,7 +1,26 @@
 export type Toggles = Record<string, boolean | string[]>;
 
 export type ModuleKey =
-  "hr" | "expense" | "finance" | "timesheets" | "dcr" | "payroll";
+  | "hrms"
+  | "time_reporting"
+  | "expense"
+  | "sales"
+  | "operations"
+  | "payroll"
+  | "finance"
+  | "travel_expenses";
+
+/** The modules a plan can include. Platform, Insights, Notifications and Support are on for every plan. */
+export const MODULE_KEYS: readonly ModuleKey[] = [
+  "hrms",
+  "time_reporting",
+  "expense",
+  "sales",
+  "operations",
+  "payroll",
+  "finance",
+  "travel_expenses",
+];
 export type CapabilityKey =
   "finance" | "operations" | "support" | "software_engineer" | "sales" | "hr";
 
@@ -89,6 +108,9 @@ export const MODULE_ACCESS = [
   { key: "access_operations", column: "is_operations", label: "Can use Operations (customers, vendors, purchase and sales documents)" },
   { key: "access_sales", column: "is_sales", label: "Can use Sales (quotations, leads and DCR)" },
   { key: "access_time_reporting", column: "is_software_engineer", label: "Can log timesheets" },
+  // No employee column: the guards read these two straight from the template.
+  { key: "access_expense", column: null, label: "Can process expense claims (review, approve and pay)" },
+  { key: "access_payroll", column: null, label: "Can run payroll (salary payments)" },
 ] as const;
 export type ModuleAccessKey = (typeof MODULE_ACCESS)[number]["key"];
 
@@ -165,6 +187,22 @@ export function hasFinanceReportPermission(
   );
 }
 
+/**
+ * Keys that plans used before one key per module existed. A plan bundle that
+ * has not been migrated keeps working: `operations` and `finance` were one
+ * `finance` switch, `sales` was `dcr`, and so on.
+ */
+const LEGACY_BUNDLE_KEYS: Record<ModuleKey, string | null> = {
+  hrms: "hr",
+  time_reporting: "timesheets",
+  expense: "expense",
+  sales: "dcr",
+  operations: "finance",
+  payroll: "payroll",
+  finance: "finance",
+  travel_expenses: null,
+};
+
 export function moduleEnabled(
   featureBundle: Record<string, any> | null | undefined,
   module: ModuleKey,
@@ -172,7 +210,9 @@ export function moduleEnabled(
   // Empty or missing bundles are not a valid package configuration. Fail closed
   // until an administrator assigns a package explicitly.
   if (!featureBundle || Object.keys(featureBundle).length === 0) return false;
-  return featureBundle[module] === true;
+  if (module in featureBundle) return featureBundle[module] === true;
+  const legacyKey = LEGACY_BUNDLE_KEYS[module];
+  return legacyKey ? featureBundle[legacyKey] === true : false;
 }
 
 /** Merges a Permission Template's toggles with an employee's individual overrides. */

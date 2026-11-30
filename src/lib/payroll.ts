@@ -18,12 +18,14 @@ export function periodLabel(month: string) {
 export async function calculatePayroll(supabase: any, companyId: string, employeeId: string, period: string) {
   const month = periodMonth(period); const [year, monthNumber] = month.split("-").map(Number); const first = `${month}-01`; const nextDate = new Date(Date.UTC(year, monthNumber, 1)); const next = nextDate.toISOString().slice(0, 10); const calendarDays = Math.round((nextDate.getTime() - new Date(`${first}T00:00:00Z`).getTime()) / 86400000);
   const [{ data: employee }, { data: settings }, { data: attendance }, { data: leaves }] = await Promise.all([
-    supabase.from("employees").select("id, name, employee_code, salary_basic, salary_hra, salary_bonus, salary_special_allowance, salary_other_allowance, salary_tax_deduction, salary_professional_tax, salary_other_deductions, salary_tds").eq("id", employeeId).eq("company_id", companyId).single(),
+    supabase.from("employees").select("id, name, employee_code, employee_compensation(salary_basic, salary_hra, salary_bonus, salary_special_allowance, salary_other_allowance, salary_tax_deduction, salary_professional_tax, salary_other_deductions, salary_tds)").eq("id", employeeId).eq("company_id", companyId).single(),
     supabase.from("company_payroll_settings").select("*").eq("company_id", companyId).maybeSingle(),
     supabase.from("attendance").select("date, status").eq("company_id", companyId).eq("employee_id", employeeId).gte("date", first).lt("date", next),
     supabase.from("leave_requests").select("start_date, end_date, is_half_day, leave_types(is_paid)").eq("company_id", companyId).eq("employee_id", employeeId).eq("status", "approved").lte("start_date", next).gte("end_date", first)
   ]);
   if (!employee) return null;
+  const compensation = (Array.isArray(employee.employee_compensation) ? employee.employee_compensation[0] : employee.employee_compensation) ?? {};
+  Object.assign(employee, compensation);
   const config: PayrollSettings = settings ?? { basic_enabled: true, hra_enabled: true, bonus_enabled: false, special_allowance_enabled: false, other_allowance_enabled: false, tax_deduction_enabled: false, professional_tax_enabled: false, other_deductions_enabled: false, tds_enabled: false };
   const earnings = { Basic: config.basic_enabled ? Number(employee.salary_basic || 0) : 0, HRA: config.hra_enabled ? Number(employee.salary_hra || 0) : 0, Bonus: config.bonus_enabled ? Number(employee.salary_bonus || 0) : 0, "Special Allowance": config.special_allowance_enabled ? Number(employee.salary_special_allowance || 0) : 0, "Other Allowance": config.other_allowance_enabled ? Number(employee.salary_other_allowance || 0) : 0 };
   const deductions = { "Tax Deduction": config.tax_deduction_enabled ? Number(employee.salary_tax_deduction || 0) : 0, "Professional Tax": config.professional_tax_enabled ? Number(employee.salary_professional_tax || 0) : 0, "Other Deductions": config.other_deductions_enabled ? Number(employee.salary_other_deductions || 0) : 0, TDS: config.tds_enabled ? Number(employee.salary_tds || 0) : 0 };

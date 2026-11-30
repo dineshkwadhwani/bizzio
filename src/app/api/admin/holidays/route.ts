@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth-guard";
+import { assertGuardModule, requireRole } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 async function getCompanyId() {
   const guard = await requireRole("company_admin", "employee");
   if (!guard.profile.company_id) throw new Response("A company is required.", { status: 400 });
+  await assertGuardModule(guard, guard.profile.company_id, "hrms");
   return guard.profile.company_id;
 }
 

@@ -16,10 +16,11 @@ export async function getExpenseClaimVisibility(supabase: any, employee: Expense
   const toggles = effectiveToggles(template?.toggles, employee?.permission_overrides);
   const isManager = ["manager", "director", "ceo"].includes(employee?.hierarchy_role ?? "");
   const canApprove = ["manager", "director", "ceo"].includes(employee?.hierarchy_role ?? "") && hasPermission(toggles, "approve_expenses");
-  const canReviewAsFinance = Boolean(employee?.is_finance) && (
+  const canProcessClaims = Boolean(employee?.is_finance) || toggles.access_expense === true;
+  const canReviewAsFinance = canProcessClaims && (
     hasPermission(toggles, "finance_expense_claims") || hasPermission(toggles, "pay_expenses")
   );
-  const canPay = Boolean(employee?.is_finance) && hasPermission(toggles, "pay_expenses");
+  const canPay = canProcessClaims && hasPermission(toggles, "pay_expenses");
 
   let hierarchyEmployeeIds = employee ? [employee.id] : [];
   if (employee && isManager) {

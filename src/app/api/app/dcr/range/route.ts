@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   );
   const { data: company } = await supabase.from("companies").select("plan_id").eq("id", employee.company_id).maybeSingle();
   const { data: plan } = company?.plan_id ? await supabase.from("subscription_plans").select("feature_bundle, is_active").eq("id", company.plan_id).maybeSingle() : { data: null };
-  if (!plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "dcr") || !employee.is_sales || !toggles.submit_dcr) return NextResponse.json({ error: "DCR access is not enabled for this employee" }, { status: 403 });
+  if (!plan?.is_active || !moduleEnabled((plan?.feature_bundle ?? {}) as Record<string, any>, "sales") || !employee.is_sales || !toggles.submit_dcr) return NextResponse.json({ error: "DCR access is not enabled for this employee" }, { status: 403 });
 
   const startIso = new Date(`${start}T00:00:00.000Z`).toISOString();
   const endIso = new Date(`${end}T23:59:59.999Z`).toISOString();

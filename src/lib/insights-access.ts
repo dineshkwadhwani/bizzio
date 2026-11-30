@@ -38,6 +38,7 @@ export async function loadInsightContext(): Promise<InsightContext | null> {
     toggles,
     featureBundle,
     canFinance: moduleEnabled(featureBundle, "finance") && hasCapability(employee, "finance"),
+    canOperationsReports: moduleEnabled(featureBundle, "operations") && (hasCapability(employee, "operations") || hasCapability(employee, "finance")),
     financeReportsEnabled: override?.enabled ?? true,
   };
 }

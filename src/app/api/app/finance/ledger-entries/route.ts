@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireFinance, requireRole } from "@/lib/auth-guard";
+import { requireFinance, requirePayments, requireRole } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import {
   createBalancedJournal,
@@ -62,15 +62,16 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const mode = url.searchParams.get("mode");
     const journalId = url.searchParams.get("journal_id");
-    const guard = await requireFinance(
+    const guard =
       mode === "payment-account-options"
-        ? "finance_make_payments"
-        : mode === "account-options"
-          ? "finance_adhoc_entries"
-          : journalId
-            ? "edit_transactions"
-            : "view_finance_transaction_report",
-    );
+        ? await requirePayments("finance_make_payments")
+        : await requireFinance(
+            mode === "account-options"
+              ? "finance_adhoc_entries"
+              : journalId
+                ? "edit_transactions"
+                : "view_finance_transaction_report",
+          );
     const supabase = createClient();
     const includeBalanceAccounts =
       url.searchParams.get("include_balance_accounts") === "true";
@@ -193,7 +194,10 @@ export async function GET(request: Request) {
         }
       });
 
-      return NextResponse.json({ options: optionList });
+      // Standalone payments post through this Finance route, so tell the screen
+      // whether this user may make them (Operations-only users may not).
+      const standalone = await requireFinance("finance_make_payments").then(() => true, () => false);
+      return NextResponse.json({ options: optionList, standalone });
     }
 
     const includeAllSources = url.searchParams.get("include_all") === "true";

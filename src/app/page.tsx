@@ -8,30 +8,13 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { RecoveryRedirect } from "@/components/auth/RecoveryRedirect";
 import { createClient } from "@/lib/supabase/server";
 import { formatINR } from "@/lib/utils";
-
-const PLAN_FEATURES: Record<string, string> = {
-  attendance_tracking: "Attendance tracking",
-  leave_management: "Leave management",
-  timesheet: "Project timesheets",
-  dcr: "Daily Call Report and lead tracking",
-  expense_reimbursement: "Expense reimbursement",
-  accounting_vendor_po: "Vendors and purchase orders",
-  accounting_customer_invoice: "Quotations, sales orders, and invoices",
-  gst_support: "GST-ready billing",
-  bank_statement_import: "Bank statement import",
-  custom_email_domain: "Custom email domain",
-  payroll: "Payroll configuration",
-  hr: "HR foundation",
-  expense: "Expense workflows",
-  finance: "Finance and accounting",
-  timesheets: "Timesheets",
-};
+import { planFeatureLabels } from "@/lib/plans";
 
 const PLAN_DESCRIPTIONS: Record<string, string> = {
-  basic: "The essential operating foundation for a small team.",
-  advanced: "More control over expenses and approvals as your team grows.",
-  pro: "Connected sales and finance workflows for ambitious businesses.",
-  promax: "Complete business-wide control for multi-team operations.",
+  basic: "HR, timesheets, expense claims and sales tracking for a small team.",
+  advanced: "Adds payroll and your sales and purchase operations.",
+  pro: "Everything in Advanced, plus finance and accounting, and Travel Expenses as it launches.",
+  promax: "Complete business-wide control, with every feature we add.",
 };
 
 const FEATURES = [
@@ -78,7 +61,7 @@ export default async function LandingPage() {
   const supabase = createClient();
   const { data: plans } = await supabase
     .from("subscription_plans")
-    .select("id, name, offer_price, original_price, is_active, feature_bundle")
+    .select("*")
     .order("offer_price", { ascending: true });
 
   return (
@@ -181,9 +164,7 @@ export default async function LandingPage() {
               {(plans ?? []).map((plan: any, index: number) => {
                 const name = String(plan.name ?? "");
                 const key = name.toLowerCase().replace(/\s+/g, "");
-                const features = Object.entries(plan.feature_bundle ?? {})
-                  .filter(([, enabled]) => enabled === true)
-                  .map(([feature]) => PLAN_FEATURES[feature] ?? feature.replaceAll("_", " "));
+                const features = planFeatureLabels(plan.feature_bundle);
                 const featured = key === "pro" || key === "promax";
                 return <div key={plan.id} className={`card relative flex flex-col ${featured ? "border-2 border-brand-400 shadow-lg" : "border border-ink-100"} ${!plan.is_active ? "opacity-70" : ""}`}>
                   <div className="flex items-start justify-between gap-2">
@@ -191,7 +172,7 @@ export default async function LandingPage() {
                     {!plan.is_active && <span className="badge bg-ink-100 text-ink-500">Coming soon</span>}
                   </div>
                   <h3 className="mt-4 text-xl font-bold text-ink-900">{name}</h3>
-                  <p className="mt-2 min-h-12 text-sm text-ink-600">{PLAN_DESCRIPTIONS[key] ?? "A flexible package for your business."}</p>
+                  <p className="mt-2 min-h-12 text-sm text-ink-600">{plan.description || PLAN_DESCRIPTIONS[key] || "A flexible package for your business."}</p>
                   <p className="mt-4"><span className="text-3xl font-extrabold text-ink-900">{Number(plan.offer_price) === 0 ? "Free" : formatINR(plan.offer_price)}</span>{Number(plan.offer_price) > 0 && <span className="text-sm text-ink-500">/year</span>}{Number(plan.original_price) > Number(plan.offer_price) && <span className="ml-2 text-sm text-ink-400 line-through">{formatINR(plan.original_price)}</span>}</p>
                   <div className="my-5 border-t border-ink-100" />
                   <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">What&apos;s included</p>

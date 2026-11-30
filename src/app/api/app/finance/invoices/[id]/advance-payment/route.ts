@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireFinance } from "@/lib/auth-guard";
+import { requirePayments } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 
 const Schema = z.object({
@@ -13,7 +13,7 @@ const Schema = z.object({
 });
 
 async function execute(request: Request, invoiceId: string, edit: boolean) {
-  const guard = await requireFinance("finance_receive_payments");
+  const guard = await requirePayments("finance_receive_payments");
   const parsed = Schema.safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   if (edit && !parsed.data.advance_id) return NextResponse.json({ error: "The advance to edit was not specified." }, { status: 400 });

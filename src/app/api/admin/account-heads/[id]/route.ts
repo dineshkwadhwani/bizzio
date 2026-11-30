@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth-guard";
+import { assertCompanyModule, requireRole } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/server";
 
 const UpdateSchema = z.object({
@@ -17,7 +17,10 @@ async function getAccount(id: string, companyId: string) {
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   let guard;
-  try { guard = await requireRole("company_admin"); } catch (res) { return res as Response; }
+  try {
+    guard = await requireRole("company_admin");
+    await assertCompanyModule(guard.supabase, guard.profile.company_id, "finance");
+  } catch (res) { return res as Response; }
   const parsed = UpdateSchema.safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   const { admin, data: account } = await getAccount(params.id, guard.profile.company_id!);
@@ -31,7 +34,10 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
 export async function DELETE(_: Request, { params }: { params: { id: string } }) {
   let guard;
-  try { guard = await requireRole("company_admin"); } catch (res) { return res as Response; }
+  try {
+    guard = await requireRole("company_admin");
+    await assertCompanyModule(guard.supabase, guard.profile.company_id, "finance");
+  } catch (res) { return res as Response; }
   const { admin, data: account } = await getAccount(params.id, guard.profile.company_id!);
   if (!account) return NextResponse.json({ error: "Account not found." }, { status: 404 });
   if (account.is_system_generated || account.is_party_account) return NextResponse.json({ error: "System-generated and party accounts cannot be deleted." }, { status: 400 });

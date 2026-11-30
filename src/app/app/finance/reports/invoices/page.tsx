@@ -21,7 +21,7 @@ export default async function InvoiceReportPage({
   const { data: employee } = await supabase
     .from("employees")
     .select(
-      "company_id, hierarchy_role, is_finance, permission_overrides, permission_templates(toggles)",
+      "company_id, hierarchy_role, is_finance, is_operations, permission_overrides, permission_templates(toggles)",
     )
     .eq("user_id", user?.id)
     .single();
@@ -46,27 +46,18 @@ export default async function InvoiceReportPage({
         .eq("id", company.plan_id)
         .maybeSingle()
     : { data: null };
-  const { data: feature } = employee
-    ? await supabase
-        .from("company_feature_overrides")
-        .select("enabled")
-        .eq("company_id", employee.company_id)
-        .eq("feature_key", "finance_reports")
-        .maybeSingle()
-    : { data: null };
   if (
-    !employee?.is_finance ||
+    !(employee?.is_operations || employee?.is_finance) ||
     !plan?.is_active ||
     !moduleEnabled(
       (plan?.feature_bundle ?? {}) as Record<string, any>,
-      "finance",
+      "operations",
     ) ||
     !hasFinanceReportPermission(
       employee,
       toggles,
       "view_finance_invoice_report",
-    ) ||
-    feature?.enabled === false
+    )
   )
     return (
       <div className="card p-6 text-sm text-red-600">

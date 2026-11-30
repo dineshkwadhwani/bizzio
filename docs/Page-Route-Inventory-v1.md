@@ -43,9 +43,7 @@ Shell: persistent side nav (Companies, Plans, Audit Log, Analytics) + top bar.
 | `/superadmin/companies/[id]/feature-flags` | Per-company feature flag overrides |
 | `/superadmin/companies/[id]/users` | Searchable user list, trigger password reset per user |
 | `/superadmin/companies/[id]/manage/*` | "Manage as Admin" mode — reuses the entire Company Admin route tree (§3) with company context pinned to `[id]`; every mutating action logged to `audit_logs` |
-| `/superadmin/plans` | Subscription plan list |
-| `/superadmin/plans/new` | Create plan |
-| `/superadmin/plans/[id]` | Edit plan (name, prices, feature bundle, Active toggle) |
+| `/superadmin/plans` | Plan Configuration: one matrix of plans against modules and features. Edit name, description, prices, On-sale state, included modules and individual features, add plans, and read the change history. Saving asks for confirmation when companies would lose access. |
 | `/superadmin/audit-log` | Audit trail, filterable by company/date/action type |
 | `/superadmin/settings` | SuperAdmin's own password change |
 
@@ -256,7 +254,7 @@ inventory is under `src/app/api`; notable groups are:
 
 - `api/auth`, `api/register`, `api/webhooks/razorpay`, `api/health`.
 - `api/admin/companies`, `api/admin/employees`, `api/admin/payroll`,
-  `api/admin/projects`, `api/admin/permission-templates`, `api/admin/plans`.
+  `api/admin/projects`, `api/admin/permission-templates`; plans are managed by `api/superadmin/plans`.
 - `api/app/attendance`, `api/app/leave`, `api/app/expenses`,
   `api/app/approvals`, `api/app/timesheet`, `api/app/dcr`, `api/app/directory`.
 - `api/app/finance/customers`, `vendors`, `po`, `quotations`, `sales-orders`,

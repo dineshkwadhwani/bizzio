@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/server";
+import { allowedApprovalTypes } from "@/lib/plans";
+import { companyPlanBundle } from "@/lib/plan-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +24,10 @@ export async function GET() {
     .order("created_at");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const hydrated = await Promise.all((steps ?? []).map(async (step: any) => {
+  const allowed = allowedApprovalTypes(await companyPlanBundle(admin, guard.profile.company_id));
+  const visible = (steps ?? []).filter((step: any) => allowed.includes(step.entity_type));
+
+  const hydrated = await Promise.all(visible.map(async (step: any) => {
     if (step.entity_type === "expense_claim") {
       const { data: claim } = await admin
         .from("expense_claims")

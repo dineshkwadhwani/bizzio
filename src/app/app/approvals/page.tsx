@@ -15,16 +15,21 @@ export default function ApprovalsPage() {
     const { data: me } = await supabase.from("employees").select("id").eq("user_id", auth.user?.id).single();
     if (!me) return;
 
-    const { data } = await supabase
+    const { data: rows } = await supabase
       .from("approval_steps")
       .select("*")
       .eq("approver_employee_id", me.id)
       .eq("status", "pending")
       .order("created_at");
 
+    // Only approvals the company's plan still covers are shown.
+    const allowedResponse = await fetch("/api/app/approvals/allowed", { cache: "no-store" });
+    const allowed: string[] = allowedResponse.ok ? (await allowedResponse.json()).allowed ?? [] : [];
+    const data = (rows ?? []).filter((step) => allowed.includes(step.entity_type));
+
     // Hydrate each step with its underlying entity (only leave_request wired for now).
     const hydrated = await Promise.all(
-      (data ?? []).map(async (step) => {
+      data.map(async (step) => {
         if (step.entity_type === "leave_request") {
           const { data: lr } = await supabase
             .from("leave_requests")

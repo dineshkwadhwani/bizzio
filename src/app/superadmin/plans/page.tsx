@@ -1,50 +1,75 @@
-import { createClient } from "@/lib/supabase/server";
-import { formatINR } from "@/lib/utils";
-import { PlanActiveToggle } from "@/components/superadmin/PlanActiveToggle";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { draftFromBundle, planCatalog } from "@/lib/plans";
+import { formatDate } from "@/lib/utils";
+import { PlanConfigurator, type PlanRow } from "@/components/superadmin/PlanConfigurator";
 
 export const revalidate = 0;
 
 export default async function PlansPage() {
   const supabase = createClient();
-  const { data: plans } = await supabase
-    .from("subscription_plans")
-    .select("*")
-    .order("offer_price");
+  const admin = createAdminClient();
+  const [plansResult, { data: companies }, { data: history }] = await Promise.all([
+    supabase.from("subscription_plans").select("*").order("sort_order", { ascending: true }).order("offer_price", { ascending: true }),
+    supabase.from("companies").select("plan_id, status"),
+    admin.from("plan_change_log").select("id, plan_name, action, summary, affected_companies, changed_by_name, created_at").order("created_at", { ascending: false }).limit(20),
+  ]);
+
+  if (plansResult.error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-ink-900">Plan Configuration</h1>
+        <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          Could not load the plans: {plansResult.error.message}. Run the 20261119_plan_configuration.sql migration first.
+        </p>
+      </div>
+    );
+  }
+
+  const rows: PlanRow[] = (plansResult.data ?? []).map((plan) => {
+    const draft = draftFromBundle(plan.feature_bundle);
+    return {
+      id: plan.id,
+      name: plan.name,
+      description: plan.description ?? "",
+      offer_price: Number(plan.offer_price),
+      original_price: Number(plan.original_price),
+      is_active: plan.is_active,
+      modules: [...draft.modules],
+      excluded_features: [...draft.excludedFeatures],
+      custom_email_domain: draft.customEmailDomain,
+      activeCompanies: (companies ?? []).filter((company) => company.plan_id === plan.id && company.status === "active").length,
+    };
+  });
 
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-ink-900">Subscription Plans</h1>
-      </div>
-      <p className="mt-1 text-sm text-ink-500">
-        Toggle a plan&apos;s Active state to control whether it&apos;s purchasable at
-        registration (inactive plans show as &quot;Coming Soon&quot;). Editing
-        prices/feature bundles inline is a TODO — see Module 7 §4.
+      <h1 className="text-2xl font-bold text-ink-900">Plan Configuration</h1>
+      <p className="mt-1 max-w-3xl text-sm text-ink-500">
+        Decide what each package contains. Tick a module to include it, then untick individual features to leave them out of that plan.
+        Platform, Insights, Notifications and Support are in every plan. Changes that take access away from companies already on a plan ask for confirmation first, and are recorded below.
       </p>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        {plans?.map((plan) => (
-          <div key={plan.id} className="card">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-ink-900">{plan.name}</h3>
-              <PlanActiveToggle planId={plan.id} isActive={plan.is_active} />
-            </div>
-            <p className="mt-2 text-sm text-ink-600">
-              {formatINR(plan.offer_price)} / year
-              {plan.original_price > plan.offer_price && (
-                <span className="ml-2 text-ink-400 line-through">{formatINR(plan.original_price)}</span>
-              )}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-1">
-              {Object.entries(plan.feature_bundle ?? {})
-                .filter(([, v]) => v)
-                .map(([k]) => (
-                  <span key={k} className="badge bg-ink-100 text-ink-600">{k}</span>
-                ))}
-            </div>
-          </div>
-        ))}
-      </div>
+      <PlanConfigurator initialPlans={rows} catalog={planCatalog()} />
+
+      <h2 className="mt-10 text-lg font-semibold text-ink-900">Change history</h2>
+      {(history ?? []).length === 0 ? (
+        <p className="mt-2 text-sm text-ink-500">No changes recorded yet.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-ink-100 rounded-xl border border-ink-100 bg-white text-sm">
+          {(history as any[]).map((entry) => (
+            <li key={entry.id} className="p-3">
+              <div className="flex flex-wrap items-center gap-x-2 text-ink-800">
+                <strong>{entry.plan_name}</strong>
+                <span className="text-ink-500">{entry.summary}</span>
+              </div>
+              <p className="mt-0.5 text-xs text-ink-400">
+                {formatDate(entry.created_at)} · {entry.changed_by_name ?? "Platform admin"}
+                {entry.affected_companies > 0 ? ` · ${entry.affected_companies} active ${entry.affected_companies === 1 ? "company" : "companies"} on the plan` : ""}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

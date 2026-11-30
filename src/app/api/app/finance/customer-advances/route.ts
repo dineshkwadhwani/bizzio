@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireFinance } from "@/lib/auth-guard";
+import { requirePayments } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 
 // This endpoint depends on the authenticated finance user and request query parameters.
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const guard = await requireFinance("finance_receive_payments");
+    const guard = await requirePayments("finance_receive_payments");
     const url = new URL(request.url);
     const customerId = url.searchParams.get("customer_id");
     const invoiceId = url.searchParams.get("invoice_id");

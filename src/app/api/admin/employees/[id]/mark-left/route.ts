@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth-guard";
+import { assertGuardModule, requireRole } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/server";
 import { writeAuditLog } from "@/lib/audit-log";
 
@@ -18,6 +18,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
   if (guard.profile.role === "company_admin" && employee.company_id !== guard.profile.company_id) {
     return NextResponse.json({ error: "Employee not found" }, { status: 404 });
   }
+  try { await assertGuardModule(guard, employee.company_id, "hrms"); } catch (res) { return res as Response; }
 
   if (employee.reporting_manager_id === null) {
     const { count } = await admin

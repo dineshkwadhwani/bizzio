@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth-guard";
+import { assertCompanyModule, requireRole } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 
 const ProjectSchema = z.object({
@@ -14,7 +14,10 @@ const ProjectSchema = z.object({
 
 export async function GET() {
   let guard;
-  try { guard = await requireRole("company_admin"); } catch (res) { return res as Response; }
+  try {
+    guard = await requireRole("company_admin");
+    await assertCompanyModule(guard.supabase, guard.profile.company_id, "time_reporting");
+  } catch (res) { return res as Response; }
   const { data, error } = await guard.supabase
     .from("projects")
     .select("*, customer:customers(id, name), project_manager:employees(id, name)")
@@ -27,7 +30,10 @@ export async function GET() {
 
 export async function POST(request: Request) {
   let guard;
-  try { guard = await requireRole("company_admin"); } catch (res) { return res as Response; }
+  try {
+    guard = await requireRole("company_admin");
+    await assertCompanyModule(guard.supabase, guard.profile.company_id, "time_reporting");
+  } catch (res) { return res as Response; }
   const parsed = ProjectSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   if (!parsed.data.is_internal && !parsed.data.customer_id) {
@@ -61,7 +67,10 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   let guard;
-  try { guard = await requireRole("company_admin"); } catch (res) { return res as Response; }
+  try {
+    guard = await requireRole("company_admin");
+    await assertCompanyModule(guard.supabase, guard.profile.company_id, "time_reporting");
+  } catch (res) { return res as Response; }
   const body = await request.json().catch(() => null);
   const id = typeof body?.id === "string" ? body.id : "";
   const parsed = ProjectSchema.safeParse(body);

@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
+import { SELLABLE_MODULES } from "@/lib/plans";
+import { moduleEnabled } from "@/lib/permissions";
 import { Building2, Users, TrendingUp, Clock } from "lucide-react";
 import Link from "next/link";
 
@@ -85,10 +87,7 @@ export default async function SuperAdminDashboard() {
         <div className="mt-4 space-y-3">
           {(companies ?? []).map((company: any) => {
             const bundle = company.subscription_plans?.feature_bundle ?? {};
-            const modules = [
-              ["hr", "HR"], ["expense", "Expense"], ["finance", "Finance"],
-              ["timesheets", "Timesheets"], ["dcr", "DCR"]
-            ] as const;
+            const modules = SELLABLE_MODULES.map(({ key, label }) => [key, label] as const);
             return (
               <div key={company.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink-100 px-3 py-3">
                 <div>
@@ -97,8 +96,8 @@ export default async function SuperAdminDashboard() {
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {modules.map(([key, label]) => (
-                    <span key={key} className={`badge ${bundle[key] === true ? "bg-pastel-mint text-ink-700" : "bg-ink-100 text-ink-400"}`}>
-                      {label}: {bundle[key] === true ? "On" : "Off"}
+                    <span key={key} className={`badge ${moduleEnabled(bundle, key) ? "bg-pastel-mint text-ink-700" : "bg-ink-100 text-ink-400"}`}>
+                      {label}: {moduleEnabled(bundle, key) ? "On" : "Off"}
                     </span>
                   ))}
                 </div>

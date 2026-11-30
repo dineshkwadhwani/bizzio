@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth-guard";
+import { assertGuardModule, requireRole } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +13,7 @@ export async function GET() {
   }
 
   if (!guard.profile.company_id) return NextResponse.json({ employees: [] });
+  try { await assertGuardModule(guard, guard.profile.company_id, "hrms"); } catch (res) { return res as Response; }
 
   const admin = createAdminClient();
   const { data: employees, error } = await admin

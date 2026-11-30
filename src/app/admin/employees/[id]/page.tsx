@@ -5,6 +5,7 @@ import { UploadEmployeeDocument } from "@/components/admin/UploadEmployeeDocumen
 import { EditEmployeeDetails } from "@/components/admin/EditEmployeeDetails";
 import { BackButton } from "@/components/layout/BackButton";
 import { EmployeeDocumentLink } from "@/components/app/EmployeeDocumentLink";
+import { COMPENSATION_FIELDS } from "@/lib/compensation";
 
 export const revalidate = 0;
 
@@ -17,6 +18,8 @@ export default async function EmployeeDetailPage({ params }: { params: { id: str
     .single();
 
   if (!employee) notFound();
+  const { data: compensation } = await supabase.from("employee_compensation").select(COMPENSATION_FIELDS.join(", ")).eq("employee_id", params.id).maybeSingle();
+  Object.assign(employee, compensation ?? {});
 
   const [{ data: departments }, { data: titles }, { data: managers }] = await Promise.all([
     supabase.from("departments").select("id, name").eq("company_id", employee.company_id).eq("is_active", true).order("name"),

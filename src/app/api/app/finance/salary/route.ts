@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireFinance } from "@/lib/auth-guard";
+import { requirePayroll } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { findPaymentAccount } from "@/lib/finance-ledger";
 import { calculatePayroll, periodLabel, periodMonth } from "@/lib/payroll";
@@ -23,7 +23,7 @@ function signedChange(entryType: string, accountType: string, amount: number) {
 
 export async function GET(request: Request) {
   try {
-    const guard = await requireFinance("finance_salary");
+    const guard = await requirePayroll("finance_salary");
     const supabase = createClient();
     const { data: companyPlan } = await supabase.from("companies").select("plan_id").eq("id", guard.employee.company_id).maybeSingle();
     const { data: plan } = companyPlan?.plan_id ? await supabase.from("subscription_plans").select("feature_bundle").eq("id", companyPlan.plan_id).maybeSingle() : { data: null };
@@ -83,7 +83,7 @@ export async function GET(request: Request) {
       const period = periodMonth(searchParams.get("period") || new Date().toISOString().slice(0, 7));
       const { data, error } = await supabase
         .from("employees")
-        .select("id, name, email, employee_code, payable_salary, status, salary_payable_account_head_id")
+        .select("id, name, email, employee_code, status, salary_payable_account_head_id, employee_compensation(payable_salary)")
         .eq("company_id", guard.employee.company_id)
         .eq("status", "active")
         .order("employee_code", { ascending: true });
@@ -106,8 +106,11 @@ export async function GET(request: Request) {
       const accountById = new Map((accounts ?? []).map((account) => [account.id, account]));
       const payrollRows = await Promise.all((data ?? []).map(async (employee) => {
         const calculation = await calculatePayroll(supabase, guard.employee.company_id, employee.id, period);
+        const { employee_compensation: compensation, ...person } = employee as any;
+        const pay = Array.isArray(compensation) ? compensation[0] : compensation;
         return {
-          ...employee,
+          ...person,
+          payable_salary: pay?.payable_salary ?? null,
           salary_account: employee.salary_payable_account_head_id
             ? accountById.get(employee.salary_payable_account_head_id) ?? null
             : null,
@@ -150,7 +153,7 @@ async function parsePayload(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const guard = await requireFinance("finance_salary");
+    const guard = await requirePayroll("finance_salary");
     const raw = await parsePayload(request);
     const parsed = SalaryPaymentSchema.safeParse(raw);
 
@@ -166,7 +169,7 @@ export async function POST(request: Request) {
 
     const { data: employee, error: employeeError } = await supabase
       .from("employees")
-      .select("id, company_id, name, payable_salary, salary_payable_account_head_id, status")
+      .select("id, company_id, name, salary_payable_account_head_id, status, employee_compensation(payable_salary)")
       .eq("id", parsed.data.employee_id)
       .eq("company_id", companyId)
       .eq("status", "active")
@@ -177,7 +180,8 @@ export async function POST(request: Request) {
     }
 
     const calculation = await calculatePayroll(supabase, companyId, employee.id, parsed.data.paid_for_period);
-    const amount = Number(parsed.data.amount ?? calculation?.calculatedAmount ?? employee.payable_salary ?? 0);
+    const storedPay = Array.isArray((employee as any).employee_compensation) ? (employee as any).employee_compensation[0] : (employee as any).employee_compensation;
+    const amount = Number(parsed.data.amount ?? calculation?.calculatedAmount ?? storedPay?.payable_salary ?? 0);
     const tdsAmount = Number(calculation?.tdsAmount ?? 0);
     if (!Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json({ error: "Salary amount must be greater than zero." }, { status: 400 });

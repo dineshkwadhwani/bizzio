@@ -3,6 +3,8 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/server";
 import { OPT_IN_NOTIFICATION_TYPES, companyNotificationEnabled } from "@/lib/notifications";
+import { notificationInPlan } from "@/lib/plans";
+import { companyPlanBundle } from "@/lib/plan-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +17,8 @@ type CatalogRow = { notification_type: string; name: string; description: string
 
 async function getNotificationSettings(companyId: string) {
   const admin = createAdminClient();
-  const [{ data: catalog, error: catalogError }, { data: globalSettings }, { data: companySettings }] = await Promise.all([
+  const [plan, { data: catalog, error: catalogError }, { data: globalSettings }, { data: companySettings }] = await Promise.all([
+    companyPlanBundle(admin, companyId),
     admin.from("notification_catalog").select("notification_type, name, description, category, default_enabled").order("category").order("name"),
     admin.from("notification_global_settings").select("notification_type, enabled"),
     admin.from("company_notification_settings").select("notification_type, enabled").eq("company_id", companyId)
@@ -23,7 +26,8 @@ async function getNotificationSettings(companyId: string) {
   if (catalogError) throw new Error(catalogError.message);
   const globalMap = new Map((globalSettings as SettingRow[] ?? []).map((setting: SettingRow) => [setting.notification_type, setting.enabled]));
   const companyMap = new Map((companySettings as SettingRow[] ?? []).map((setting: SettingRow) => [setting.notification_type, setting.enabled]));
-  return (catalog as CatalogRow[] ?? []).map((item: CatalogRow) => {
+  // Only notifications for modules in the company's plan are offered.
+  return (catalog as CatalogRow[] ?? []).filter((item: CatalogRow) => notificationInPlan(item.notification_type, plan?.bundle)).map((item: CatalogRow) => {
     const globalEnabled = globalMap.get(item.notification_type) ?? item.default_enabled;
     const companyRow = companyMap.has(item.notification_type) ? { enabled: companyMap.get(item.notification_type) as boolean } : null;
     const companyEnabled = companyNotificationEnabled(item.notification_type, companyRow);

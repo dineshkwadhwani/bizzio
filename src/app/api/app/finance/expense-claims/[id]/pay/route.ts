@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireFinance } from "@/lib/auth-guard";
+import { requireExpenseProcessing } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { findPaymentAccount } from "@/lib/finance-ledger";
 import { effectiveToggles } from "@/lib/permissions";
@@ -14,7 +14,7 @@ const Schema = z.object({
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
   try {
-    const guard = await requireFinance("pay_expenses");
+    const guard = await requireExpenseProcessing("pay_expenses");
     const template = Array.isArray((guard.employee as any)?.permission_templates) ? (guard.employee as any).permission_templates[0] : (guard.employee as any)?.permission_templates;
     if (effectiveToggles(template?.toggles, (guard.employee as any)?.permission_overrides).pay_expenses !== true) {
       return NextResponse.json({ error: "Expense payment permission is required." }, { status: 403 });

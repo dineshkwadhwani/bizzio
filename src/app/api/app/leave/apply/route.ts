@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireEmployeePermission } from "@/lib/auth-guard";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { notifyEmployeeById } from "@/lib/notifications";
 
 const Schema = z.object({
@@ -136,7 +136,8 @@ export async function POST(request: Request) {
       .eq("leave_type_id", leaveRequest.leave_type_id)
       .maybeSingle();
     if (balance) {
-      await supabase.from("leave_balances").update({ balance: balance.balance - decrement }).eq("id", balance.id);
+      // Balances change only on the server; an employee cannot edit them directly.
+      await createAdminClient().from("leave_balances").update({ balance: balance.balance - decrement }).eq("id", balance.id);
     }
   }
 

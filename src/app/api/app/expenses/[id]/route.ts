@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertEmployeePermission, requireModule } from "@/lib/auth-guard";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { notifyEmployeeById } from "@/lib/notifications";
 import { formatINR } from "@/lib/utils";
 import { isFinanceManager } from "@/lib/transaction-access";
@@ -67,8 +67,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const nextStatus = employee.hierarchy_role === "ceo" ? "ready_for_payment" : "submitted";
     const { data: claim, error: updateError } = await supabase.from("expense_claims").update({ claim_name: parsed.data.claim_name, claim_date: parsed.data.claim_date, claim_notes: parsed.data.claim_notes || null, total_amount: totalAmount, reimbursement_amount: reimbursementAmount, required_approval_levels: requiredLevels, status: nextStatus, submitted_at: new Date().toISOString() }).eq("id", existing.id).eq("employee_id", employee.id).select().single();
     if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 });
-    await supabase.from("expense_line_items").delete().eq("claim_id", existing.id).eq("company_id", employee.company_id);
-    const { error: linesError } = await supabase.from("expense_line_items").insert(parsed.data.line_items.map((line) => ({ ...line, claim_id: existing.id, company_id: employee.company_id })));
+    const lines = createAdminClient();
+    await lines.from("expense_line_items").delete().eq("claim_id", existing.id).eq("company_id", employee.company_id);
+    const { error: linesError } = await lines.from("expense_line_items").insert(parsed.data.line_items.map((line) => ({ ...line, claim_id: existing.id, company_id: employee.company_id })));
     if (linesError) return NextResponse.json({ error: linesError.message }, { status: 500 });
     if (employee.hierarchy_role !== "ceo" && employee.reporting_manager_id) {
       await supabase.from("approval_steps").insert({ entity_type: "expense_claim", entity_id: existing.id, company_id: employee.company_id, level: 1, approver_employee_id: employee.reporting_manager_id, status: "pending" });

@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     : { data: null };
   if (
     !plan?.is_active ||
-    !moduleEnabled((plan.feature_bundle ?? {}) as Record<string, any>, "dcr") ||
+    !moduleEnabled((plan.feature_bundle ?? {}) as Record<string, any>, "sales") ||
     !employee.is_sales ||
     !hasPermission(toggles, "submit_dcr")
   ) {

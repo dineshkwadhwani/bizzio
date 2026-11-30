@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { randomBytes } from "crypto";
-import { requireRole } from "@/lib/auth-guard";
+import { assertGuardModule, requireRole } from "@/lib/auth-guard";
+import { saveCompensation, splitCompensation } from "@/lib/compensation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { sendTenantEmail, emailTemplates } from "@/lib/resend";
 import { writeAuditLog } from "@/lib/audit-log";
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   const companyId = guard.profile.company_id;
+  try { await assertGuardModule(guard, companyId, "hrms"); } catch (res) { return res as Response; }
 
   const { data: companyPlan } = await admin.from("companies").select("plan_id").eq("id", companyId).maybeSingle();
   const { data: plan } = companyPlan?.plan_id ? await admin.from("subscription_plans").select("feature_bundle").eq("id", companyPlan.plan_id).maybeSingle() : { data: null };
@@ -108,10 +110,12 @@ export async function POST(request: Request) {
     email: data.email
   });
 
+  // Salary and bank details are stored apart from the employee record.
+  const { rest: employeeFields, compensation } = splitCompensation(data);
   const { data: employee, error: empErr } = await admin
     .from("employees")
     .insert({
-      ...data,
+      ...employeeFields,
       hierarchy_role,
       is_manager: hierarchy_role === "manager" || hierarchy_role === "director",
       is_director: hierarchy_role === "director",
@@ -131,6 +135,13 @@ export async function POST(request: Request) {
       ? "This company already has a root employee (someone with no manager)."
       : empErr.message;
     return NextResponse.json({ error: message }, { status: 400 });
+  }
+
+  const compensationError = await saveCompensation(admin, companyId, employee.id, compensation);
+  if (compensationError) {
+    await admin.from("employees").delete().eq("id", employee.id);
+    await admin.auth.admin.deleteUser(authUser.user.id);
+    return NextResponse.json({ error: "Could not save the salary details. Nothing was created; please try again." }, { status: 500 });
   }
 
   try {

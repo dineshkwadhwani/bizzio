@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireFinance } from "@/lib/auth-guard";
+import { requireExpenseProcessing } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { notifyEmployeeById } from "@/lib/notifications";
 
 export async function POST(request: Request, { params }: { params: { id: string } }) {
   try {
-    const guard = await requireFinance("approve_expenses");
+    const guard = await requireExpenseProcessing("approve_expenses");
     const { decision, comment } = await request.json();
     if (!["returned", "rejected"].includes(decision)) return NextResponse.json({ error: "Invalid decision." }, { status: 400 });
     if (!comment?.trim()) return NextResponse.json({ error: "A comment is required." }, { status: 400 });

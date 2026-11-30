@@ -3,6 +3,8 @@ import { requireRole } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/server";
 import { notifyEmployeeById } from "@/lib/notifications";
 import { effectiveToggles } from "@/lib/permissions";
+import { approvalPlanError } from "@/lib/plans";
+import { companyPlanBundle } from "@/lib/plan-sync";
 
 /**
  * Shared Approval Engine decision endpoint (main spec §7, Database-Schema §3).
@@ -51,6 +53,12 @@ export async function POST(
   if (!isAuthorized) {
     return NextResponse.json({ error: "This approval step is not actionable by you." }, { status: 403 });
   }
+
+  // The company's plan must still include the module this approval belongs to
+  // (and the approval feature itself), whoever is deciding, company admins included.
+  const plan = await companyPlanBundle(database, step.company_id);
+  const planError = approvalPlanError(step.entity_type, plan, requiredApprovalPermission);
+  if (planError) return NextResponse.json({ error: planError.message }, { status: planError.status });
 
   if (decision === "returned" && step.entity_type !== "expense_claim") {
     return NextResponse.json({ error: "Only expense claims can be returned to the employee." }, { status: 400 });

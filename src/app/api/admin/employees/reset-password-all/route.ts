@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth-guard";
+import { assertGuardModule, requireRole } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/server";
 import { sendTenantEmail, emailTemplates } from "@/lib/resend";
 import { writeAuditLog } from "@/lib/audit-log";
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
 
   const companyId = guard.profile.company_id;
   if (!companyId) return NextResponse.json({ error: "Company context is missing." }, { status: 400 });
+  try { await assertGuardModule(guard, companyId, "hrms"); } catch (res) { return res as Response; }
 
   const parsed = RequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Select at least one employee." }, { status: 400 });

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireFinance } from "@/lib/auth-guard";
+import { requirePayments } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { ensureInvoiceIssuedJournal, findPaymentAccount } from "@/lib/finance-ledger";
 
@@ -21,7 +21,7 @@ const Schema = z.object({
 
 export async function GET() {
   try {
-    const guard = await requireFinance("finance_receive_payments");
+    const guard = await requirePayments("finance_receive_payments");
     const supabase = createClient();
     const { data, error } = await supabase.from("invoices").select("id, invoice_number, invoice_date, title, total_amount, gst_amount, status, customer:customers(id, name, party_account_head_id)").eq("company_id", guard.employee.company_id).neq("status", "draft").order("created_at", { ascending: false });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -46,7 +46,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const guard = await requireFinance("finance_receive_payments");
+    const guard = await requirePayments("finance_receive_payments");
     const parsed = Schema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
     if (parsed.data.allocations.length && (parsed.data.tds_amount > 0 || parsed.data.discount_amount > 0)) return NextResponse.json({ error: "Enter TDS and discount against each invoice allocation." }, { status: 400 });
