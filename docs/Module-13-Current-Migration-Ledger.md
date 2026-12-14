@@ -66,6 +66,7 @@ This is a categorized index of the migration sequence currently present in the r
 - `20261123_employee_compensation.sql` then `20261124_drop_employee_compensation_columns.sql` — salary, salary breakdown and bank details move from `employees` to `employee_compensation` (own row, payroll/finance users, company admin, platform admin). Part 1 creates and copies; deploy the code; check payroll, Salary, Add and Edit Employee; then run part 2, which drops the columns from `employees` and keeps a service-role-only backup table.
 
 - `20261125_remove_legacy_flags.sql` — drops `employees.is_hr`, `is_support` and `hr_screens` (display-only; a small backup of flagged employees is kept in `employee_legacy_flags_backup_20261125`) and deletes the unused `finance_reports` feature override rows. Deploy the matching code first; one-shot.
+- `20261126_fix_advance_application_ambiguity.sql` — repairs `replace_customer_advance_application_atomic` ("column reference amount is ambiguous" when an advance is applied to an issued invoice). Independent of the code deploy; re-runnable.
 
 ## Migration discipline
 

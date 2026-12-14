@@ -199,6 +199,7 @@ Relevant migrations:
 - `20261120_restrict_config_writes.sql`, `20261121_restrict_finance_operations_access.sql`, `20261122_restrict_employee_data_access.sql` — database access hardening (rollbacks for the last two in `supabase/rollbacks/`).
 - `20261123_employee_compensation.sql` and `20261124_drop_employee_compensation_columns.sql` — salary and bank details move to `employee_compensation`.
 - `20261125_remove_legacy_flags.sql` — drops `is_hr`, `is_support`, `hr_screens` and the unused `finance_reports` override (written; run after deploying the matching code).
+- `20261126_fix_advance_application_ambiguity.sql` — fixes ambiguous variable/column names in `replace_customer_advance_application_atomic`; receipts now post pending advance applications first (`postPendingAdvanceApplications` in `src/lib/finance-ledger.ts`).
 
 Known HMH repair data:
 
