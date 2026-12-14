@@ -301,6 +301,11 @@ finance manager. Change the advance application separately from line items.
 Email preview supports full and adjusted invoice views,
 where adjusted view shows advance applied and balance due.
 
+When a draft is reviewed, pending advance applications are posted to the
+ledger in the same transaction. The receive-payment page shows any
+unposted application separately and blocks payment against that invoice until
+it is resolved, rather than treating the advance as zero.
+
 ### Payment rounding and comments
 
 Purchase invoice and purchase order payments support multiple payment rows,

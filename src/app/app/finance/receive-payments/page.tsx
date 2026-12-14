@@ -27,12 +27,16 @@ export default function ReceivePaymentsPage() {
 
   useEffect(() => {
     fetch("/api/app/finance/receive-payments", { cache: "no-store" })
-      .then((response) => response.json())
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Unable to load invoices.");
+        return result;
+      })
       .then((result) => {
         setInvoices(result.invoices || []);
         setAccounts(result.accounts || []);
       })
-      .catch(() => setError("Unable to load invoices."));
+      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Unable to load invoices."));
   }, []);
   const allocations = Object.entries(selected)
     .filter(([, value]) => Number(value) > 0)
@@ -366,6 +370,11 @@ export default function ReceivePaymentsPage() {
                       <span className="font-semibold text-ink-900">Balance due: ₹{Number(invoice.balance_due || 0).toFixed(2)}</span>
                     </div>
                   </div>
+                  {Number(invoice.pending_advance || 0) > 0 && (
+                    <p className="rounded border border-amber-500 bg-amber-50 p-2 text-amber-900">
+                      Advance awaiting posting: ₹{Number(invoice.pending_advance).toFixed(2)}. It is not included in the balance above. Resolve it before receiving payment.
+                    </p>
+                  )}
                   <div className="grid gap-3 sm:grid-cols-3">
                     <label>
                       <span className="label">Bank amount received</span>
@@ -376,6 +385,7 @@ export default function ReceivePaymentsPage() {
                         max={invoice.balance_due}
                         step="0.01"
                         placeholder="₹ amount"
+                        disabled={Number(invoice.pending_advance || 0) > 0}
                         value={selected[invoice.id] || ""}
                         onChange={(event) =>
                           setSelected((current) => ({
@@ -392,6 +402,7 @@ export default function ReceivePaymentsPage() {
                         type="number"
                         min="0"
                         step="0.01"
+                        disabled={Number(invoice.pending_advance || 0) > 0}
                         value={adjustment.tds}
                         onChange={(event) =>
                           setAdjustments((current) => ({
@@ -412,6 +423,7 @@ export default function ReceivePaymentsPage() {
                         type="number"
                         min="0"
                         step="0.01"
+                        disabled={Number(invoice.pending_advance || 0) > 0}
                         value={adjustment.discount}
                         onChange={(event) =>
                           setAdjustments((current) => ({

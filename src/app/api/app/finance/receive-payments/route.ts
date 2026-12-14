@@ -26,21 +26,28 @@ export async function GET() {
     const { data, error } = await supabase.from("invoices").select("id, invoice_number, invoice_date, title, total_amount, gst_amount, status, customer:customers(id, name, party_account_head_id)").eq("company_id", guard.employee.company_id).neq("status", "draft").order("created_at", { ascending: false });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     const invoiceIds = (data ?? []).map((invoice: any) => invoice.id);
-    const [{ data: receipts }, { data: applications }] = await Promise.all([
-      invoiceIds.length ? supabase.from("receipts").select("invoice_id, amount").eq("company_id", guard.employee.company_id).in("invoice_id", invoiceIds) : { data: [] as any[] },
-      invoiceIds.length ? supabase.from("customer_advance_applications").select("invoice_id, amount").eq("company_id", guard.employee.company_id).in("invoice_id", invoiceIds).not("journal_id", "is", null) : { data: [] as any[] }
+    const [{ data: receipts, error: receiptsError }, { data: applications, error: applicationsError }] = await Promise.all([
+      invoiceIds.length ? supabase.from("receipts").select("invoice_id, amount").eq("company_id", guard.employee.company_id).in("invoice_id", invoiceIds) : { data: [], error: null },
+      invoiceIds.length ? supabase.from("customer_advance_applications").select("invoice_id, amount, journal_id").eq("company_id", guard.employee.company_id).in("invoice_id", invoiceIds) : { data: [], error: null }
     ]);
+    if (receiptsError || applicationsError) return NextResponse.json({ error: receiptsError?.message || applicationsError?.message }, { status: 500 });
     const settled = new Map<string, number>();
     const advanceApplied = new Map<string, number>();
+    const pendingAdvance = new Map<string, number>();
     for (const receipt of receipts ?? []) settled.set(receipt.invoice_id, (settled.get(receipt.invoice_id) || 0) + Number(receipt.amount || 0));
     for (const application of applications ?? []) {
       const value = Number(application.amount || 0);
+      if (!application.journal_id) {
+        pendingAdvance.set(application.invoice_id, (pendingAdvance.get(application.invoice_id) || 0) + value);
+        continue;
+      }
       settled.set(application.invoice_id, (settled.get(application.invoice_id) || 0) + value);
       advanceApplied.set(application.invoice_id, (advanceApplied.get(application.invoice_id) || 0) + value);
     }
-    const { data: accounts } = await supabase.from("account_heads").select("id, name, type, is_party_account, party_type").eq("company_id", guard.employee.company_id).eq("is_active", true).order("name");
+    const { data: accounts, error: accountsError } = await supabase.from("account_heads").select("id, name, type, is_party_account, party_type").eq("company_id", guard.employee.company_id).eq("is_active", true).order("name");
+    if (accountsError) return NextResponse.json({ error: accountsError.message }, { status: 500 });
     const candidates = (accounts ?? []).filter((account: any) => account.is_party_account || ["income", "liability", "equity"].includes(account.type));
-    return NextResponse.json({ invoices: (data ?? []).map((invoice: any) => ({ ...invoice, settled_amount: Number((settled.get(invoice.id) || 0).toFixed(2)), advance_applied: Number((advanceApplied.get(invoice.id) || 0).toFixed(2)), balance_due: Number((Number(invoice.total_amount) - Number(settled.get(invoice.id) || 0)).toFixed(2)) })).filter((invoice: any) => invoice.balance_due > 0.005), accounts: candidates });
+    return NextResponse.json({ invoices: (data ?? []).map((invoice: any) => ({ ...invoice, settled_amount: Number((settled.get(invoice.id) || 0).toFixed(2)), advance_applied: Number((advanceApplied.get(invoice.id) || 0).toFixed(2)), pending_advance: Number((pendingAdvance.get(invoice.id) || 0).toFixed(2)), balance_due: Number((Number(invoice.total_amount) - Number(settled.get(invoice.id) || 0)).toFixed(2)) })).filter((invoice: any) => invoice.balance_due > 0.005 || invoice.pending_advance > 0), accounts: candidates });
   } catch (error) { return error as Response; }
 }
 
@@ -116,10 +123,12 @@ export async function POST(request: Request) {
     const invoiceIds = parsed.data.allocations.map((allocation) => allocation.invoice_id);
     const { data: invoices } = await supabase.from("invoices").select("id, invoice_number, invoice_date, total_amount, base_amount, gst_amount, status, customer_id, customer:customers(name, party_account_head_id)").eq("company_id", guard.employee.company_id).in("id", invoiceIds);
     if (!invoices || invoices.length !== new Set(invoiceIds).size) return NextResponse.json({ error: "One or more invoices were not found." }, { status: 404 });
-    const [{ data: existingReceipts }, { data: existingApplications }] = await Promise.all([
+    const [{ data: existingReceipts, error: receiptsError }, { data: existingApplications, error: applicationsError }] = await Promise.all([
       supabase.from("receipts").select("invoice_id, amount").eq("company_id", guard.employee.company_id).in("invoice_id", invoiceIds),
-      supabase.from("customer_advance_applications").select("invoice_id, amount").eq("company_id", guard.employee.company_id).in("invoice_id", invoiceIds).not("journal_id", "is", null)
+      supabase.from("customer_advance_applications").select("invoice_id, amount, journal_id").eq("company_id", guard.employee.company_id).in("invoice_id", invoiceIds)
     ]);
+    if (receiptsError || applicationsError) return NextResponse.json({ error: receiptsError?.message || applicationsError?.message }, { status: 500 });
+    const pendingInvoiceIds = new Set((existingApplications ?? []).filter((application: any) => !application.journal_id).map((application: any) => application.invoice_id));
     const settledByInvoice = new Map<string, number>();
     for (const receipt of existingReceipts ?? []) settledByInvoice.set(receipt.invoice_id, (settledByInvoice.get(receipt.invoice_id) || 0) + Number(receipt.amount || 0));
     for (const application of existingApplications ?? []) settledByInvoice.set(application.invoice_id, (settledByInvoice.get(application.invoice_id) || 0) + Number(application.amount || 0));
@@ -127,6 +136,7 @@ export async function POST(request: Request) {
     for (const allocation of parsed.data.allocations) {
       const invoice: any = invoices.find((item: any) => item.id === allocation.invoice_id);
       if (invoice.status === "draft") return NextResponse.json({ error: `Invoice ${invoice.invoice_number} must be issued before receiving payment.` }, { status: 400 });
+      if (pendingInvoiceIds.has(invoice.id)) return NextResponse.json({ error: `Invoice ${invoice.invoice_number} has an advance awaiting posting. Resolve it before receiving payment.` }, { status: 400 });
       const outstanding = Number((Number(invoice.total_amount) - Number(settledByInvoice.get(invoice.id) || 0)).toFixed(2));
       if (outstanding <= 0.005) return NextResponse.json({ error: `Invoice ${invoice.invoice_number} is already paid.` }, { status: 400 });
       if (!invoice.customer?.party_account_head_id) return NextResponse.json({ error: `Customer account is missing for invoice ${invoice.invoice_number}.` }, { status: 400 });

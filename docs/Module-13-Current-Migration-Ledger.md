@@ -69,6 +69,7 @@ This is a categorized index of the migration sequence currently present in the r
 - `20261126_fix_advance_application_ambiguity.sql` — repairs `replace_customer_advance_application_atomic` ("column reference amount is ambiguous" when an advance is applied to an issued invoice). Independent of the code deploy; re-runnable.
 - `20261127_invoice_paid_status_with_advances.sql` — receipts now count posted advance applications when deciding an invoice is `paid` (patches `post_atomic_finance_operation`; also corrects invoices left on `sent`). Independent of the code deploy; re-runnable.
 - `20261214_edit_invoice_with_advances.sql` — atomically edits invoice lines and releases any excess applied advance back to the customer's available balance. Apply before deploying the matching code; re-runnable.
+- `20261215_post_pending_invoice_advances.sql` — posts pending advances when drafts are issued and repairs pending applications on issued invoices. It stops without changes if an invoice journal is missing or balances are inconsistent; resolve those cases before retrying. Re-runnable.
 
 ## Migration discipline
 
