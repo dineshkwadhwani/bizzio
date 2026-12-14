@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireFinance } from "@/lib/auth-guard";
+import { matchesPostedRow } from "@/lib/bank-statement-match";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import {
   findPaymentAccount,
@@ -491,6 +492,40 @@ export async function POST(
       return NextResponse.json({ ok: true, posted, skipped });
     }
 
+    if (action === "unignore") {
+      const parsed = z.object({ row_id: z.string().uuid() }).safeParse(body);
+      if (!parsed.success)
+        return NextResponse.json({ error: "A valid row ID is required." }, { status: 400 });
+
+      const companyId = guard.employee.company_id;
+      const rows = supabase.from("bank_statement_rows");
+      const { data: row, error } = await rows
+        .select("row_date, ref_no, withdrawal, deposit, matched_expense_claim_id")
+        .eq("company_id", companyId).eq("import_id", params.id)
+        .eq("id", parsed.data.row_id).eq("status", "ignored")
+        .is("ledger_entry_id", null).is("journal_id", null).maybeSingle();
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (!row) return NextResponse.json({ error: "This ignored row is no longer available to restore." }, { status: 409 });
+
+      let duplicate = Boolean(row.matched_expense_claim_id);
+      if (!duplicate && row.row_date && row.ref_no?.trim()) {
+        const { data: posted, error: lookupError } = await rows
+          .select("row_date, ref_no, withdrawal, deposit")
+          .eq("company_id", companyId).eq("status", "posted").eq("row_date", row.row_date);
+        if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 500 });
+        duplicate = posted?.some((entry) => matchesPostedRow(row, entry)) ?? false;
+      }
+
+      const { data: restored, error: updateError } = await rows
+        .update({ status: duplicate ? "possible_duplicate" : "pending" })
+        .eq("company_id", companyId).eq("import_id", params.id)
+        .eq("id", parsed.data.row_id).eq("status", "ignored")
+        .is("ledger_entry_id", null).is("journal_id", null).select("status").maybeSingle();
+      if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 });
+      if (!restored) return NextResponse.json({ error: "This row can no longer be restored." }, { status: 409 });
+      return NextResponse.json({ status: restored.status });
+    }
+
     if (action === "ignore") {
       const parsed = IgnoreRowsSchema.safeParse(body);
       if (!parsed.success)
@@ -505,6 +540,7 @@ export async function POST(
           status: "ignored",
           notes: parsed.data.notes || "Ignored by finance user.",
         })
+        .in("status", ["pending", "possible_duplicate"])
         .in("id", parsed.data.row_ids)
         .eq("company_id", guard.employee.company_id)
         .eq("import_id", params.id);

@@ -214,6 +214,38 @@ export default function BankImportBatchPage({ params }: { params: { id: string }
     setSelectedIds([]);
   }
 
+  async function unignoreRow(id: string) {
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/app/finance/bank-import/${params.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "unignore", row_id: id })
+      });
+      const result = await res.json();
+      if (!res.ok || (result.status !== "pending" && result.status !== "possible_duplicate")) {
+        setError(typeof result.error === "string" ? result.error : "Unable to restore this row.");
+        return;
+      }
+      setRows((current) => current.map((row) => row.id === id ? { ...row, status: result.status } : row));
+      setNotice(result.status === "possible_duplicate" ? "Row restored for review as a possible duplicate." : "Row restored to pending.");
+    } catch {
+      setError("Unable to confirm the row was restored. Refresh the batch to check its status.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function unignoreLink(row: BankRow) {
+    return row.status === "ignored" && (
+      <button type="button" className="mt-1 block text-sm text-brand-700 underline disabled:opacity-50" onClick={() => void unignoreRow(row.id)} disabled={loading}>
+        Unignore
+      </button>
+    );
+  }
+
   async function reconcileSelected() {
     if (!selectedIds.length) return;
     setLoading(true);
@@ -287,6 +319,7 @@ export default function BankImportBatchPage({ params }: { params: { id: string }
                 <div><label className="label">Notes (optional)</label><input className="input" placeholder="Optional note" value={row.notes || ""} onChange={(event) => setRows((current) => current.map((item) => item.id === row.id ? { ...item, notes: event.target.value } : item))} onBlur={(event) => void saveRowNotes(row.id, event.target.value)} /></div>
               </div>
               <span className={`badge mt-2 ${row.status === "posted" || row.status === "reconciled" ? "bg-green-50 text-green-700" : row.status === "possible_duplicate" ? "bg-amber-50 text-amber-700" : row.status === "ignored" ? "bg-ink-100 text-ink-600" : "bg-blue-50 text-blue-700"}`}>{row.status}</span>
+              {unignoreLink(row)}
             </div>;
           })}
           {!visibleRows.length && <p className="px-1 py-8 text-center text-ink-400">{rowFilter === "pending" ? "No pending rows found in this batch." : rowFilter === "posted" ? "No posted rows found in this batch." : "No statement rows found in this batch."}</p>}
@@ -333,6 +366,7 @@ export default function BankImportBatchPage({ params }: { params: { id: string }
                       <span className={`badge ${row.status === "posted" || row.status === "reconciled" ? "bg-green-50 text-green-700" : row.status === "possible_duplicate" ? "bg-amber-50 text-amber-700" : row.status === "ignored" ? "bg-ink-100 text-ink-600" : "bg-blue-50 text-blue-700"}`}>
                         {row.status}
                       </span>
+                      {unignoreLink(row)}
                     </td>
                   </tr>
                 );

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { requireFinance } from "@/lib/auth-guard";
+import { matchesPostedRow, statementAmount } from "@/lib/bank-statement-match";
 import { createClient } from "@/lib/supabase/server";
 
 function parseExcelDate(value: unknown): string | null {
@@ -49,15 +50,6 @@ async function detectPossibleDuplicates(supabase: ReturnType<typeof createClient
     .eq("company_id", companyId)
     .eq("status", "posted");
 
-  const existing = (rows ?? []).map((row: any) => {
-    const amount = Number((Number(row.deposit || 0) || Number(row.withdrawal || 0)).toFixed(2));
-    return {
-      row_date: row.row_date,
-      ref_no: (row.ref_no || "").trim(),
-      amount
-    };
-  });
-
   const { data: paidClaims } = await supabase
     .from("expense_payments")
     .select("claim_id, reference_number, paid_at, expense_claims(reimbursement_amount)")
@@ -71,13 +63,11 @@ async function detectPossibleDuplicates(supabase: ReturnType<typeof createClient
     .in("status", ["pending", "possible_duplicate"]);
 
   for (const row of pendingRows ?? []) {
-    const amount = Number((Number(row.deposit || 0) || Number(row.withdrawal || 0)).toFixed(2));
+    const amount = statementAmount(row);
     const refNo = (row.ref_no || "").trim();
     if (!row.row_date || !refNo || !amount) continue;
 
-    const isDuplicate = existing.some((entry) => {
-      return entry.row_date === row.row_date && entry.ref_no === refNo && entry.amount === amount;
-    });
+    const isDuplicate = rows?.some((entry) => matchesPostedRow(row, entry));
 
     const paidClaim = (paidClaims ?? []).find((payment: any) => {
       const paidDate = payment.paid_at?.slice(0, 10);

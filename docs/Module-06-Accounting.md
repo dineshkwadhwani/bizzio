@@ -264,6 +264,7 @@ Based on the sample statement format shared, the importer expects these columns 
 5. **Duplicate detection:** if a row's Date + Ref No + Amount combination matches an already-posted entry (from an earlier import), it's flagged **"Possible Duplicate"** and excluded from bulk-post by default — Finance can force-post if it's genuinely not a duplicate
 6. Finance clicks **Post** (per row, or bulk for selected rows) → creates the same Ad-hoc Expense / Other Income records as manual entry (§8), with Payment Mode auto-set to **Bank Transfer** and the Reference field auto-filled from **Ref No**
 7. Posted rows are locked (status → `Posted`); unposted rows remain in the staging table indefinitely until categorized and posted, or explicitly marked **Ignored** (e.g., an internal transfer between the company's own accounts that shouldn't hit the P&L)
+   To restore an ignored row, choose **Show → All** and select **Unignore** below its status. This returns the row to review without posting it; duplicate matches still require review.
 8. Each import is saved as a named batch (e.g., "Statement Import — Aug 2026") so Admin/Finance can see import history and re-open any batch's staging table later
 
 ---
