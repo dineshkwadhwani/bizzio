@@ -606,7 +606,7 @@ export default function InvoiceDetailPage() {
               </button>
             </>
           )}
-          {data.canEdit && data.invoice.status === "reviewed" && (
+          {data.canEdit && (data.invoice.status === "reviewed" || (["sent", "paid"].includes(data.invoice.status) && data.advanceApplications?.length > 0 && !data.receipts?.length)) && (
             <>
               <Link
                 href={`/app/finance/invoices/${data.invoice.id}/edit`}

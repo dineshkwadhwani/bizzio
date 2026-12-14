@@ -34,6 +34,7 @@ export default function NewInvoicePage() {
   const [salesOrderId, setSalesOrderId] = useState("");
   const [quotationId, setQuotationId] = useState("");
   const [lines, setLines] = useState<any[]>([{ ...INITIAL_LINE }]);
+  const [originalLines, setOriginalLines] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
@@ -72,7 +73,9 @@ export default function NewInvoicePage() {
         setExistingAdvanceApplication(json.advanceApplications?.[0] || null);
         setReceipt(json.receipt || null);
         if (json.receipt) setReceiptEdit({ payment_mode: json.receipt.payment_mode, reference_number: json.receipt.reference_number || "", amount_received: Number(json.receipt.amount_received ?? json.receipt.amount), tds_amount: Number(json.receipt.tds_amount || 0), discount_amount: Number(json.receipt.discount_amount || 0), received_at: String(json.receipt.received_at || "").slice(0, 10) });
-        setLines((json.lineItems || []).map((line: any) => ({ description: line.description, qty: Number(line.qty), rate: Number(line.rate), gst_percent: Number(line.gst_percent), gst_type: line.gst_type })));
+        const loadedLines = (json.lineItems || []).map((line: any) => ({ description: line.description, qty: Number(line.qty), rate: Number(line.rate), gst_percent: Number(line.gst_percent), gst_type: line.gst_type }));
+        setLines(loadedLines);
+        setOriginalLines(loadedLines);
       })
       .catch(() => setError("Unable to load invoice for editing."));
   }, [editingId]);
@@ -162,6 +165,7 @@ export default function NewInvoicePage() {
     summary.total += base + gst;
     return summary;
   }, { base: 0, gst: 0, total: 0 });
+  const canEditLines = !editingId || ["draft", "reviewed"].includes(editingStatus) || Boolean(existingAdvanceApplication && !receipt);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -176,7 +180,7 @@ export default function NewInvoicePage() {
       so_id: salesOrderId || null,
       quotation_id: quotationId || null,
       status: editingId ? editingStatus : "draft",
-      ...(editingId && !["draft", "reviewed"].includes(editingStatus) ? {} : { lines: lines.map((line) => ({
+      ...(!canEditLines || (editingId && JSON.stringify(lines) === JSON.stringify(originalLines)) ? {} : { lines: lines.map((line) => ({
         description: line.description,
         qty: Number(line.qty),
         rate: Number(line.rate),
@@ -281,8 +285,9 @@ export default function NewInvoicePage() {
           {!existingAdvanceApplication && !advancesLoading && !advancesError && !advances.length && <p className="mt-3 text-sm text-ink-500">No unused advance is available for this customer.</p>}
           {advances.length > 0 && <div className="mt-3 grid gap-4 md:grid-cols-2">
             <label><span className="label">Advance to apply</span><select className="input" value={advanceId} onChange={(event) => { setAdvanceId(event.target.value); const advance = advances.find((item) => item.id === event.target.value); setAdvanceAmount(advance ? Number(advance.remaining_amount).toFixed(2) : ""); }}><option value="">{existingAdvanceApplication ? "Remove advance application" : "Do not apply an advance"}</option>{advances.map((advance) => <option key={advance.id} value={advance.id}>₹{Number(advance.remaining_amount).toFixed(2)} available{advance.id === existingAdvanceApplication?.advance_id ? " currently applied" : ""}{advance.reference_number ? ` · ${advance.reference_number}` : ""}</option>)}</select></label>
-            <label><span className="label">Amount to apply</span><input className="input" type="number" min="0.01" max={Math.min(Number(totals.total), Number(advances.find((item) => item.id === advanceId)?.remaining_amount || 0))} step="0.01" value={advanceAmount} onChange={(event) => setAdvanceAmount(event.target.value)} disabled={!advanceId} /></label>
+            <label><span className="label">Amount to apply</span><input className="input" type="number" min="0.01" max={Math.max(Number(existingAdvanceApplication?.advance_id === advanceId ? existingAdvanceApplication.amount : 0), Math.min(Number(totals.total), Number(advances.find((item) => item.id === advanceId)?.remaining_amount || 0)))} step="0.01" value={advanceAmount} onChange={(event) => setAdvanceAmount(event.target.value)} disabled={!advanceId} /></label>
           </div>}
+          {existingAdvanceApplication && <p className="mt-2 text-xs text-ink-500">If the revised invoice total is less than the applied advance, the excess will be returned to the customer's available advance balance. Change the advance separately from the line items.</p>}
         </div>}
 
         {editing && receipt && receiptEdit && <div className="rounded-lg border border-ink-100 bg-ink-50 p-4">
@@ -301,7 +306,7 @@ export default function NewInvoicePage() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink-800">Line Items</h2>
-            <button type="button" className="btn-secondary" onClick={addLine} disabled={Boolean(editingId && !["draft", "reviewed"].includes(editingStatus))}>Add Line</button>
+            <button type="button" className="btn-secondary" onClick={addLine} disabled={!canEditLines}>Add Line</button>
           </div>
 
           {lines.map((line, index) => (
@@ -309,30 +314,30 @@ export default function NewInvoicePage() {
               <div className="mb-3 flex items-center justify-between">
                 <p className="text-sm font-medium text-ink-700">Item {index + 1}</p>
                 {lines.length > 1 && (
-                  <button type="button" className="text-sm text-red-600" onClick={() => removeLine(index)} disabled={Boolean(editingId && !["draft", "reviewed"].includes(editingStatus))}>Remove</button>
+                  <button type="button" className="text-sm text-red-600" onClick={() => removeLine(index)} disabled={!canEditLines}>Remove</button>
                 )}
               </div>
 
               <div className="grid gap-3 md:grid-cols-4">
                 <div className="md:col-span-2">
                   <label className="label">Description</label>
-                  <input className="input" value={line.description} onChange={(e) => updateLine(index, "description", e.target.value)} disabled={Boolean(editingId && !["draft", "reviewed"].includes(editingStatus))} />
+                  <input className="input" value={line.description} onChange={(e) => updateLine(index, "description", e.target.value)} disabled={!canEditLines} />
                 </div>
                 <div>
                   <label className="label">Qty</label>
-                  <input type="number" min="1" step="0.01" className="input" value={line.qty} onChange={(e) => updateLine(index, "qty", Number(e.target.value))} disabled={Boolean(editingId && !["draft", "reviewed"].includes(editingStatus))} />
+                  <input type="number" min="1" step="0.01" className="input" value={line.qty} onChange={(e) => updateLine(index, "qty", Number(e.target.value))} disabled={!canEditLines} />
                 </div>
                 <div>
                   <label className="label">Rate</label>
-                  <input type="number" min="0" step="0.01" className="input" value={line.rate} onChange={(e) => updateLine(index, "rate", Number(e.target.value))} disabled={Boolean(editingId && !["draft", "reviewed"].includes(editingStatus))} />
+                  <input type="number" min="0" step="0.01" className="input" value={line.rate} onChange={(e) => updateLine(index, "rate", Number(e.target.value))} disabled={!canEditLines} />
                 </div>
                 <div>
                   <label className="label">GST %</label>
-                  <input type="number" min="0" step="0.01" className="input" value={line.gst_percent} onChange={(e) => updateLine(index, "gst_percent", Number(e.target.value))} disabled={Boolean(editingId && !["draft", "reviewed"].includes(editingStatus))} />
+                  <input type="number" min="0" step="0.01" className="input" value={line.gst_percent} onChange={(e) => updateLine(index, "gst_percent", Number(e.target.value))} disabled={!canEditLines} />
                 </div>
                 <div>
                   <label className="label">GST Type</label>
-                  <select className="input" value={line.gst_type} onChange={(e) => updateLine(index, "gst_type", e.target.value)} disabled={Boolean(editingId && !["draft", "reviewed"].includes(editingStatus))}>
+                  <select className="input" value={line.gst_type} onChange={(e) => updateLine(index, "gst_type", e.target.value)} disabled={!canEditLines}>
                     <option value="cgst_sgst">CGST + SGST</option>
                     <option value="igst">IGST</option>
                   </select>

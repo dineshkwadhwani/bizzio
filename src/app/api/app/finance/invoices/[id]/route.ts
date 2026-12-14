@@ -121,14 +121,45 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       return NextResponse.json({ error: "The sales invoice number can only be changed while the invoice is a draft." }, { status: 400 });
     }
 
-    const [{ data: receipts }, { data: advanceApplications }] = await Promise.all([
+    const [{ data: receipts, error: receiptsError }, { data: advanceApplications, error: applicationsError }] = await Promise.all([
       supabase.from("receipts").select("id").eq("company_id", guard.employee.company_id).eq("invoice_id", params.id).limit(1),
-      supabase.from("customer_advance_applications").select("id").eq("company_id", guard.employee.company_id).eq("invoice_id", params.id).limit(1)
+      supabase.from("customer_advance_applications").select("id, advance_id, amount, journal_id").eq("company_id", guard.employee.company_id).eq("invoice_id", params.id)
     ]);
+    if (receiptsError || applicationsError) return NextResponse.json({ error: receiptsError?.message || applicationsError?.message }, { status: 500 });
     if (!canEditInvoices(guard.employee as any)) return NextResponse.json({ error: "The Edit invoices permission is required." }, { status: 403 });
     const financeManager = isFinanceManager(guard.employee as any);
     if (existing.status === "paid" && !financeManager) return NextResponse.json({ error: "Paid invoices can only be edited by a finance manager." }, { status: 403 });
     if (existing.status !== "paid" && existing.created_by !== guard.employee.id) return NextResponse.json({ error: "Only the invoice creator can edit an unpaid invoice." }, { status: 403 });
+
+    const customerChanged = parsed.data.customer_id !== undefined && parsed.data.customer_id !== existing.customer_id;
+    if (parsed.data.lines && advanceApplications?.length && !receipts?.length) {
+      if (customerChanged) return NextResponse.json({ error: "The customer cannot be changed while an advance is applied." }, { status: 400 });
+      const requestedAdvance = parsed.data.advance_application;
+      if (requestedAdvance && !advanceApplications?.some((application) => requestedAdvance.advance_id === application.advance_id && Math.abs(requestedAdvance.amount - Number(application.amount)) <= 0.005)) {
+        return NextResponse.json({ error: "Change the advance application separately from the invoice line items." }, { status: 400 });
+      }
+
+      const calculated = parsed.data.lines.map((line) => ({ description: line.description.trim(), ...calculateLineAmounts(line) }));
+      const totals = calculated.reduce((sum, line) => ({
+        base: sum.base + Number(line.qty) * Number(line.rate),
+        gst: sum.gst + line.cgst_amount + line.sgst_amount + line.igst_amount,
+        total: sum.total + line.line_total
+      }), { base: 0, gst: 0, total: 0 });
+      if (parsed.data.status && parsed.data.status !== existing.status) return NextResponse.json({ error: "Change the invoice status separately from its line items." }, { status: 400 });
+      const { error: editError } = await supabase.rpc("edit_invoice_with_advances_atomic", {
+        p_company_id: guard.employee.company_id, p_actor_employee_id: guard.employee.id, p_invoice_id: params.id,
+        p_expected_status: existing.status,
+        p_payload: { title: parsed.data.title, invoice_number: parsed.data.invoice_number, invoice_date: parsed.data.invoice_date, base_amount: Number(totals.base.toFixed(2)), gst_amount: Number(totals.gst.toFixed(2)), total_amount: Number(totals.total.toFixed(2)), attachment_path: parsed.data.attachment_path, attachment_name: parsed.data.attachment_name },
+        p_lines: calculated
+      });
+      if (editError) return NextResponse.json({ error: editError.message }, { status: 400 });
+      const [{ data: invoice, error: invoiceError }, { data: lineItems, error: lineError }] = await Promise.all([
+        supabase.from("invoices").select("*").eq("id", params.id).eq("company_id", guard.employee.company_id).single(),
+        supabase.from("invoice_line_items").select("*").eq("invoice_id", params.id).eq("company_id", guard.employee.company_id).order("id")
+      ]);
+      if (invoiceError || lineError) return NextResponse.json({ error: invoiceError?.message || lineError?.message }, { status: 500 });
+      return NextResponse.json({ invoice, lineItems: lineItems ?? [] });
+    }
 
     const { data: existingReceipt } = await supabase.from("receipts").select("*").eq("company_id", guard.employee.company_id).eq("invoice_id", params.id).maybeSingle();
     let receiptStatusOverride: "sent" | "paid" | null = null;
@@ -177,7 +208,6 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       }
     }
 
-    const customerChanged = parsed.data.customer_id !== undefined && parsed.data.customer_id !== existing.customer_id;
     if ((parsed.data.lines || customerChanged) && !["draft", "reviewed"].includes(existing.status)) {
       return NextResponse.json({ error: "Only draft or reviewed invoices can be edited." }, { status: 400 });
     }

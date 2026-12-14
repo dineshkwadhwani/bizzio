@@ -293,7 +293,12 @@ advance date, reference, and comment. The initial receipt posts Bank/Cash
 against Customer Advances. The application is posted when the draft is
 reviewed/issued. Draft advance receipts are editable through the atomic
 `edit_invoice_advance_payment_atomic` function; after posting they are locked
-by workflow rules. Email preview supports full and adjusted invoice views,
+by workflow rules. Invoice line items may be edited with an advance applied
+when no receipt is recorded. If the revised total is lower than the applied
+advance, the excess is released to the customer's available advance balance;
+the original advance receipt is unchanged. Paid invoices still require a
+finance manager. Change the advance application separately from line items.
+Email preview supports full and adjusted invoice views,
 where adjusted view shows advance applied and balance due.
 
 ### Payment rounding and comments
