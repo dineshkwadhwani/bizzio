@@ -67,6 +67,7 @@ This is a categorized index of the migration sequence currently present in the r
 
 - `20261125_remove_legacy_flags.sql` — drops `employees.is_hr`, `is_support` and `hr_screens` (display-only; a small backup of flagged employees is kept in `employee_legacy_flags_backup_20261125`) and deletes the unused `finance_reports` feature override rows. Deploy the matching code first; one-shot.
 - `20261126_fix_advance_application_ambiguity.sql` — repairs `replace_customer_advance_application_atomic` ("column reference amount is ambiguous" when an advance is applied to an issued invoice). Independent of the code deploy; re-runnable.
+- `20261127_invoice_paid_status_with_advances.sql` — receipts now count posted advance applications when deciding an invoice is `paid` (patches `post_atomic_finance_operation`; also corrects invoices left on `sent`). Independent of the code deploy; re-runnable.
 
 ## Migration discipline
 

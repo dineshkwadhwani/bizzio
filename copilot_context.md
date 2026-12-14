@@ -200,6 +200,7 @@ Relevant migrations:
 - `20261123_employee_compensation.sql` and `20261124_drop_employee_compensation_columns.sql` — salary and bank details move to `employee_compensation`.
 - `20261125_remove_legacy_flags.sql` — drops `is_hr`, `is_support`, `hr_screens` and the unused `finance_reports` override (written; run after deploying the matching code).
 - `20261126_fix_advance_application_ambiguity.sql` — fixes ambiguous variable/column names in `replace_customer_advance_application_atomic`; receipts now post pending advance applications first (`postPendingAdvanceApplications` in `src/lib/finance-ledger.ts`).
+- `20261127_invoice_paid_status_with_advances.sql` — invoice paid status = receipts + posted advance applications (patched in `post_atomic_finance_operation`).
 
 Known HMH repair data:
 

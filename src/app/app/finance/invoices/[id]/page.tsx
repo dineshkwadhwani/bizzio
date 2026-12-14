@@ -54,12 +54,16 @@ export default function InvoiceDetailPage() {
         invoice: json.invoice,
         lineItems: json.lineItems || [],
         advanceApplications: json.advanceApplications || [],
+        receipts: json.receipts || [],
         canEdit: json.canEdit,
         company: json.company,
       });
       const advanceApplied = (json.advanceApplications || []).reduce(
         (sum: number, application: any) =>
           sum + Number(application.amount || 0),
+        0,
+      ) + (json.receipts || []).reduce(
+        (sum: number, row: any) => sum + Number(row.amount || 0),
         0,
       );
       setAmountReceived(
@@ -196,6 +200,11 @@ export default function InvoiceDetailPage() {
     [data.advanceApplications],
   );
 
+  const receiptTotal = useMemo(
+    () => (data.receipts || []).reduce((sum: number, receipt: any) => sum + Number(receipt.amount || 0), 0),
+    [data.receipts],
+  );
+
   const adjustedTotal = Math.max(0, totals.total - advanceTotal);
 
   async function updateStatus(status: "reviewed" | "sent") {
@@ -287,6 +296,7 @@ export default function InvoiceDetailPage() {
       invoice: { ...current.invoice, status: json.invoice?.status || "paid" },
       lineItems: current.lineItems || [],
       advanceApplications: current.advanceApplications || [],
+      receipts: json.receipt ? [...(current.receipts || []), json.receipt] : current.receipts || [],
     }));
     setReferenceNumber("");
     setPaymentComment("");
@@ -341,7 +351,7 @@ export default function InvoiceDetailPage() {
     const refreshed = await fetch(`/api/app/finance/invoices/${params.id}`, { cache: "no-store" });
     const json = await refreshed.json();
     if (refreshed.ok) {
-      setData((current: any) => ({ ...current, invoice: json.invoice, lineItems: json.lineItems || [], advanceApplications: json.advanceApplications || [], receipt: json.receipt || null, canEdit: json.canEdit, company: json.company }));
+      setData((current: any) => ({ ...current, invoice: json.invoice, lineItems: json.lineItems || [], advanceApplications: json.advanceApplications || [], receipt: json.receipt || null, receipts: json.receipts || [], canEdit: json.canEdit, company: json.company }));
     }
     setAdvancePaymentAmount("");
     setAdvanceReference("");
@@ -385,7 +395,7 @@ export default function InvoiceDetailPage() {
     }
     const refreshed = await fetch(`/api/app/finance/invoices/${params.id}`, { cache: "no-store" });
     const json = await refreshed.json();
-    if (refreshed.ok) setData((current: any) => ({ ...current, invoice: json.invoice, lineItems: json.lineItems || [], advanceApplications: json.advanceApplications || [], receipt: json.receipt || null, canEdit: json.canEdit, company: json.company }));
+    if (refreshed.ok) setData((current: any) => ({ ...current, invoice: json.invoice, lineItems: json.lineItems || [], advanceApplications: json.advanceApplications || [], receipt: json.receipt || null, receipts: json.receipts || [], canEdit: json.canEdit, company: json.company }));
     setEditingAdvance(false);
   }
 
@@ -535,25 +545,23 @@ export default function InvoiceDetailPage() {
               <span>Total</span>
               <span>₹{totals.total.toFixed(2)}</span>
             </div>
-            {advanceTotal > 0 && (
+            {(advanceTotal > 0 || receiptTotal > 0) && (
               <>
-                <div className="flex justify-between border-t border-ink-200 pt-2 text-green-700">
-                  <span>Advance applied</span>
-                  <span>
-                    ₹
-                    {advanceTotal.toFixed(2)}
-                  </span>
-                </div>
+                {advanceTotal > 0 && (
+                  <div className="flex justify-between border-t border-ink-200 pt-2 text-green-700">
+                    <span>Advance applied</span>
+                    <span>₹{advanceTotal.toFixed(2)}</span>
+                  </div>
+                )}
+                {receiptTotal > 0 && (
+                  <div className={`flex justify-between text-green-700 ${advanceTotal > 0 ? "" : "border-t border-ink-200 pt-2"}`}>
+                    <span>Payments received (incl. TDS/discount)</span>
+                    <span>₹{receiptTotal.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-semibold text-ink-900">
                   <span>Balance due</span>
-                  <span>
-                    ₹
-                    {Math.max(
-                      0,
-                      totals.total -
-                        advanceTotal,
-                    ).toFixed(2)}
-                  </span>
+                  <span>₹{Math.max(0, totals.total - advanceTotal - receiptTotal).toFixed(2)}</span>
                 </div>
               </>
             )}

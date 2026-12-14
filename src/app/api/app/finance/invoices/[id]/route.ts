@@ -79,18 +79,18 @@ export async function GET(_request: Request, { params }: { params: { id: string 
 
     if (lineError) return NextResponse.json({ error: lineError.message }, { status: 500 });
     const { data: company } = await supabase.from("companies").select("name, logo_url").eq("id", guard.employee.company_id).single();
-    const [{ data: advanceApplications, error: advanceApplicationError }, { data: receipt }] = await Promise.all([
+    const [{ data: advanceApplications, error: advanceApplicationError }, { data: receipts }] = await Promise.all([
       supabase
       .from("customer_advance_applications")
       .select("id, advance_id, amount, journal_id, created_at, advance:customer_advances(id, amount, applied_amount, reference_number, received_at, payment_mode, payment_comment)")
       .eq("company_id", guard.employee.company_id)
       .eq("invoice_id", params.id)
       .order("created_at", { ascending: true }),
-      supabase.from("receipts").select("*").eq("company_id", guard.employee.company_id).eq("invoice_id", params.id).maybeSingle()
+      supabase.from("receipts").select("*").eq("company_id", guard.employee.company_id).eq("invoice_id", params.id).order("received_at", { ascending: true })
     ]);
     if (advanceApplicationError) return NextResponse.json({ error: advanceApplicationError.message }, { status: 500 });
     const canEdit = canEditInvoices(guard.employee as any) && (invoice.status === "paid" ? isFinanceManager(guard.employee as any) : invoice.created_by === guard.employee.id);
-    return NextResponse.json({ invoice, lineItems: lineItems ?? [], advanceApplications: advanceApplications ?? [], receipt: receipt ?? null, canEdit, company });
+    return NextResponse.json({ invoice, lineItems: lineItems ?? [], advanceApplications: advanceApplications ?? [], receipt: receipts?.[0] ?? null, receipts: receipts ?? [], canEdit, company });
   } catch (error) {
     return error as Response;
   }
