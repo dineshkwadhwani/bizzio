@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   ensureInvoiceIssuedJournal,
   findPaymentAccount,
+  postPendingAdvanceApplications,
 } from "@/lib/finance-ledger";
 
 const ReceiptSchema = z.object({
@@ -49,6 +50,19 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Issue the invoice before recording a payment." },
         { status: 400 },
+      );
+
+    // Advances saved while the invoice was a draft must be posted before the balance is worked out.
+    const advancePosting = await postPendingAdvanceApplications(
+      supabase,
+      companyId,
+      guard.employee.id,
+      invoice,
+    );
+    if (advancePosting.error)
+      return NextResponse.json(
+        { error: advancePosting.error },
+        { status: advancePosting.status || 500 },
       );
 
     const [{ data: previousReceipts }, { data: previousApplications }] =

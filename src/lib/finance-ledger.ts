@@ -328,3 +328,78 @@ export async function createLedgerEntry(
   if (error) return { error };
   return { data };
 }
+
+/** Posts (or replaces) one customer-advance application against an invoice. */
+export async function updateAdvanceApplication(
+  supabase: any,
+  companyId: string,
+  employeeId: string,
+  invoice: any,
+  application: { advance_id: string; amount: number },
+): Promise<{ error?: string; status?: number }> {
+  const { data: customer } = await supabase
+    .from("customers")
+    .select("id, party_account_head_id")
+    .eq("id", invoice.customer_id)
+    .eq("company_id", companyId)
+    .single();
+  if (!customer?.party_account_head_id)
+    return { error: "Customer receivable account is missing.", status: 400 };
+
+  const { data: advance } = await supabase
+    .from("customer_advances")
+    .select("id, account_head_id, amount, applied_amount")
+    .eq("id", application.advance_id)
+    .eq("company_id", companyId)
+    .eq("customer_id", invoice.customer_id)
+    .single();
+  if (!advance)
+    return { error: "The selected customer advance was not found.", status: 404 };
+
+  const { error: atomicAdvanceError } = await supabase.rpc(
+    "replace_customer_advance_application_atomic",
+    {
+      p_company_id: companyId,
+      p_actor_employee_id: employeeId,
+      p_invoice_id: invoice.id,
+      p_customer_id: invoice.customer_id,
+      p_advance_id: advance.id,
+      p_amount: Number(application.amount || 0),
+      p_invoice_total: Number(invoice.total_amount),
+      p_invoice_status: invoice.status,
+      p_invoice_date: invoice.invoice_date,
+      p_invoice_number: invoice.invoice_number,
+    },
+  );
+  if (atomicAdvanceError)
+    return { error: atomicAdvanceError.message, status: 400 };
+  return {};
+}
+
+/** Posts advance applications that were saved while the invoice was a draft. */
+export async function postPendingAdvanceApplications(
+  supabase: any,
+  companyId: string,
+  employeeId: string,
+  invoice: any,
+): Promise<{ error?: string; status?: number }> {
+  const { data: pending, error } = await supabase
+    .from("customer_advance_applications")
+    .select("advance_id, amount")
+    .eq("company_id", companyId)
+    .eq("invoice_id", invoice.id)
+    .is("journal_id", null);
+  if (error) return { error: error.message, status: 500 };
+
+  for (const application of pending || []) {
+    const result = await updateAdvanceApplication(
+      supabase,
+      companyId,
+      employeeId,
+      invoice,
+      { advance_id: application.advance_id, amount: Number(application.amount) },
+    );
+    if (result.error) return result;
+  }
+  return {};
+}

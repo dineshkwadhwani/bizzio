@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireOperations } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
-import { ensureInvoiceIssuedJournal, findPaymentAccount } from "@/lib/finance-ledger";
+import { ensureInvoiceIssuedJournal, findPaymentAccount, postPendingAdvanceApplications, updateAdvanceApplication } from "@/lib/finance-ledger";
 import { collectTransactionAttachmentRefs, removeUnreferencedAttachments } from "@/lib/attachment-cleanup";
 import { canEditInvoices, isFinanceManager } from "@/lib/transaction-access";
 
@@ -427,64 +427,11 @@ export async function DELETE(_request: Request, { params }: { params: { id: stri
   }
 }
 
-async function updateAdvanceApplication(
-  supabase: ReturnType<typeof createClient>,
-  companyId: string,
-  employeeId: string,
-  invoice: any,
-  application: { advance_id: string; amount: number }
-) {
-  const { data: customer } = await supabase
-    .from("customers")
-    .select("id, party_account_head_id")
-    .eq("id", invoice.customer_id)
-    .eq("company_id", companyId)
-    .single();
-  if (!customer?.party_account_head_id) return { error: "Customer receivable account is missing.", status: 400 };
-
-  const { data: advance } = await supabase
-    .from("customer_advances")
-    .select("id, account_head_id, amount, applied_amount")
-    .eq("id", application.advance_id)
-    .eq("company_id", companyId)
-    .eq("customer_id", invoice.customer_id)
-    .single();
-  if (!advance) return { error: "The selected customer advance was not found.", status: 404 };
-
-  const { error: atomicAdvanceError } = await supabase.rpc("replace_customer_advance_application_atomic", {
-    p_company_id: companyId,
-    p_actor_employee_id: employeeId,
-    p_invoice_id: invoice.id,
-    p_customer_id: invoice.customer_id,
-    p_advance_id: advance.id,
-    p_amount: Number(application.amount || 0),
-    p_invoice_total: Number(invoice.total_amount),
-    p_invoice_status: invoice.status,
-    p_invoice_date: invoice.invoice_date,
-    p_invoice_number: invoice.invoice_number
-  });
-  if (atomicAdvanceError) return { error: atomicAdvanceError.message, status: 400 };
-  return {};
-
-}
-
 async function finalizeInvoicePosting(supabase: ReturnType<typeof createClient>, companyId: string, employeeId: string, invoice: any) {
   const issue = await ensureInvoiceIssuedJournal(supabase, { companyId, invoice, createdBy: employeeId });
   if (issue.error) return { error: issue.error.message || "Could not post the invoice journal.", status: 500 };
 
-  const { data: pending, error } = await supabase
-    .from("customer_advance_applications")
-    .select("advance_id, amount")
-    .eq("company_id", companyId)
-    .eq("invoice_id", invoice.id)
-    .is("journal_id", null);
-  if (error) return { error: error.message, status: 500 };
-
-  for (const application of pending || []) {
-    const result = await updateAdvanceApplication(supabase, companyId, employeeId, invoice, { advance_id: application.advance_id, amount: Number(application.amount) });
-    if (result.error) return result;
-  }
-  return {};
+  return postPendingAdvanceApplications(supabase, companyId, employeeId, invoice);
 }
 
 async function syncInvoiceJournalDates(supabase: ReturnType<typeof createClient>, companyId: string, invoiceId: string, invoiceDate: string) {
