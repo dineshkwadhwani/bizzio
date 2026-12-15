@@ -213,6 +213,33 @@ types, and separate total debits, total credits, and their difference. A
 balanced report has a zero difference; the debit and credit totals are expected
 to be equal because each journal is double-entry.
 
+Purchase-payment edits from this report use
+`edit_purchase_invoice_payment_atomic`: the journal, payment date/details,
+event, and invoice status commit or roll back together. The amount field is
+the actual Bank/Cash credit, not an arbitrary journal line. Vendor Payable is
+cash paid minus the stored signed rounding adjustment; the Rounding Off line
+keeps its own amount and debit/credit direction. Overpayments and inconsistent
+journals are rejected. Apply `20261215_atomic_purchase_payment_report_edit.sql`
+before deploying the matching code.
+`npm run check:purchase-payments` exercises the repair, positive/negative
+rounding, date and amount changes, permissions, overpayment rejection, and
+rollback after an injected failure on an isolated in-memory PGlite database.
+It does not load environment credentials or contact production.
+
+On 15 December 2026, a date edit on PIN-2026-0019 exposed the old report
+handler's unconditional amount update: all three payment lines became
+67,744.99, including the rounding debit. Live read-only inspection confirmed
+a journal debit-minus-credit difference of exactly 67,744.99, matching the
+company trial balance difference. The payment and event dates had saved as
+2 December; leaving the page early is not needed to reproduce this bug.
+The owner confirmed cash payments of 10,000.00 and 67,744.99 fully settle the
+77,744.99 invoice, with no rounding. The manually applied, guarded
+`20261215_repair_pin_2026_0019_payment.sql` therefore removes the corrupted
+rounding line and clears the payment's erroneous 0.01 rounding metadata,
+preserving both cash payments and their dates. It refuses unexpected data and
+does nothing on a second run after a successful repair. No live repair was
+performed during investigation.
+
 Transaction documents are shown as signed links. Purchase invoice documents,
 purchase-invoice payment documents, sales invoice attachments, expense
 receipts, and ledger attachments are resolved from their private storage

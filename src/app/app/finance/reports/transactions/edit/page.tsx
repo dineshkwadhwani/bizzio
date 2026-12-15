@@ -54,6 +54,11 @@ export default function EditTransactionPage() {
         const lines = Array.isArray(entries) ? entries : [];
         const primary =
           lines.find((item: any) =>
+            item.source_type === "purchase_invoice_payment" &&
+            item.journal_line === "Bank/Cash" &&
+            item.entry_type === "credit",
+          ) ||
+          lines.find((item: any) =>
             [
               "Expense/category",
               "Income/category",
@@ -181,27 +186,32 @@ export default function EditTransactionPage() {
     event.preventDefault();
     setSaving(true);
     setError(null);
-    const response = await fetch("/api/app/finance/ledger-entries", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...form,
-        journal_id: journalId,
-        amount: Number(form.amount),
-      }),
-    });
-    const result = await response.json().catch(() => ({}));
-    setSaving(false);
-    if (!response.ok) {
-      setError(
-        typeof result.error === "string"
-          ? result.error
-          : "Unable to save the transaction.",
-      );
-      return;
+    try {
+      const response = await fetch("/api/app/finance/ledger-entries", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          journal_id: journalId,
+          amount: Number(form.amount),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(
+          typeof result.error === "string"
+            ? result.error
+            : "Unable to save the transaction.",
+        );
+        return;
+      }
+      router.push("/app/finance/reports/transactions");
+      router.refresh();
+    } catch {
+      setError("The save could not be confirmed. Reload the transaction to check its saved state before retrying.");
+    } finally {
+      setSaving(false);
     }
-    router.push("/app/finance/reports/transactions");
-    router.refresh();
   }
 
   if (loading)

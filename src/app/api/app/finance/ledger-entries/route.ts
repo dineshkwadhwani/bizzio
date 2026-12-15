@@ -748,6 +748,7 @@ export async function PATCH(request: Request) {
     if (isPurchaseInvoiceJournal || isPurchasePaymentJournal) {
       const parsedPurchase = ReceiptEditSchema.extend({
         amount: z.coerce.number().positive(),
+        entry_date: z.string().date(),
       }).safeParse(body);
       if (!parsedPurchase.success)
         return NextResponse.json(
@@ -777,77 +778,23 @@ export async function PATCH(request: Request) {
         attachment_name: parsedPurchase.data.attachment_name?.trim() || null,
       };
       if (isPurchasePaymentJournal) {
-        const { data: payment } = await supabase
-          .from("purchase_invoice_payments")
-          .select("id,purchase_invoice_id,amount,paid_at")
-          .eq("id", sourceId)
-          .eq("company_id", companyId)
-          .single();
-        if (!payment)
+        const { data: result, error: paymentError } = await supabase.rpc(
+          "edit_purchase_invoice_payment_atomic",
+          {
+            p_company_id: companyId,
+            p_actor_employee_id: employee.id,
+            p_journal_id: journalId,
+            p_payload: {
+              ...common,
+              amount: Number(parsedPurchase.data.amount.toFixed(2)),
+            },
+          },
+        );
+        if (paymentError || !result?.ok)
           return NextResponse.json(
-            { error: "The purchase invoice payment could not be found." },
-            { status: 404 },
-          );
-        const { data: existingPayments } = await supabase
-          .from("purchase_invoice_payments")
-          .select("id,amount")
-          .eq("purchase_invoice_id", payment.purchase_invoice_id)
-          .eq("company_id", companyId);
-        const { data: invoice } = await supabase
-          .from("purchase_invoices")
-          .select("total_amount")
-          .eq("id", payment.purchase_invoice_id)
-          .eq("company_id", companyId)
-          .single();
-        if (!invoice)
-          return NextResponse.json(
-            { error: "The purchase invoice could not be found." },
-            { status: 404 },
-          );
-        const { error: updateError } = await supabase
-          .from("ledger_entries")
-          .update({
-            ...common,
-            amount: Number(parsedPurchase.data.amount.toFixed(2)),
-          })
-          .eq("company_id", companyId)
-          .eq("journal_id", journalId);
-        if (updateError)
-          return NextResponse.json(
-            { error: updateError.message },
+            { error: paymentError?.message || "Unable to save the purchase payment." },
             { status: 500 },
           );
-        const { error: paymentError } = await supabase
-          .from("purchase_invoice_payments")
-          .update({
-            amount: Number(parsedPurchase.data.amount.toFixed(2)),
-            paid_at: parsedPurchase.data.entry_date,
-            reference_number: common.reference_number,
-          })
-          .eq("id", payment.id)
-          .eq("company_id", companyId);
-        if (paymentError)
-          return NextResponse.json(
-            { error: paymentError.message },
-            { status: 500 },
-          );
-        const paidTotal =
-          (existingPayments ?? [])
-            .filter((row: any) => row.id !== payment.id)
-            .reduce(
-              (sum: number, row: any) => sum + Number(row.amount || 0),
-              0,
-            ) + Number(parsedPurchase.data.amount);
-        await supabase
-          .from("purchase_invoices")
-          .update({
-            status:
-              paidTotal >= Number(invoice.total_amount) - 0.005
-                ? "paid"
-                : "partially_paid",
-          })
-          .eq("id", payment.purchase_invoice_id)
-          .eq("company_id", companyId);
       } else {
         const { data: invoice } = await supabase
           .from("purchase_invoices")

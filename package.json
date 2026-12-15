@@ -10,6 +10,7 @@
     "seed:superadmin": "tsx scripts/seed-superadmin.ts",
     "check:modules": "tsx scripts/check-module-registry.ts",
     "check:access": "tsx scripts/check-route-access.ts",
+    "check:purchase-payments": "node scripts/check-purchase-payment-edits.mjs",
     "check:plans": "tsx scripts/check-plans.ts"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@types/node": "^20.14.10",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",

@@ -1,0 +1,124 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+
+const root = new URL("../", import.meta.url);
+const prevention = await readFile(new URL("supabase/migrations/20261215_atomic_purchase_payment_report_edit.sql", root), "utf8");
+const repair = await readFile(new URL("supabase/migrations/20261215_repair_pin_2026_0019_payment.sql", root), "utf8");
+const sync = await readFile(new URL("supabase/migrations/20260930_transaction_event_sync.sql", root), "utf8");
+const db = new PGlite();
+const company = "13416c65-a6a2-4ddd-a931-16c28d3c20bd";
+const invoice = "e8eff4ee-4382-4136-9ae8-9abea1541269";
+const payment = "8013a527-6e6c-4e34-b21a-9c6850f4c8fb";
+const journal = "365023ef-78bd-4753-b03e-a45e0924dcb6";
+const event = "857933f1-e48e-43d6-9794-9f344627d6c9";
+const actor = "00000000-0000-0000-0000-000000000001";
+await db.exec(`
+create schema auth;
+create function auth.uid() returns uuid language sql as $$ select '${actor}'::uuid $$;
+create role authenticated;
+create type purchase_invoice_status as enum ('draft','received','partially_paid','paid','cancelled');
+create type ledger_entry_type as enum ('debit','credit');
+create type ledger_source_type as enum ('purchase_invoice_payment');
+create table permission_templates(id uuid primary key,toggles jsonb);
+create table employees(id uuid primary key,company_id uuid,user_id uuid,status text,left_at timestamptz,is_finance boolean,permission_overrides jsonb,permission_template_id uuid);
+create table vendors(id uuid primary key,company_id uuid,party_account_head_id uuid);
+create table purchase_invoices(id uuid primary key,company_id uuid,invoice_number text,vendor_id uuid,status purchase_invoice_status,total_amount numeric(14,2));
+create table transaction_events(id uuid primary key,company_id uuid,source_type text,source_id uuid,event_date date,description text,reference_number text,primary_journal_id uuid);
+create table purchase_invoice_payments(id uuid primary key,company_id uuid,purchase_invoice_id uuid,amount numeric(14,2),rounding_off_amount numeric(14,2),paid_at date,journal_id uuid,transaction_event_id uuid references transaction_events(id),reference_number text,attachment_path text,attachment_name text);
+create table ledger_entries(id uuid primary key,company_id uuid,journal_id uuid,source_type ledger_source_type,source_id uuid,transaction_event_id uuid references transaction_events(id),entry_date date,entry_type ledger_entry_type,amount numeric(14,2),journal_line text,account_head_id uuid,reference_number text,description text,notes text,attachment_path text,attachment_name text);
+insert into permission_templates values('${actor}','{"edit_transactions":true}');
+insert into employees values('${actor}','${company}','${actor}','active',null,true,'{}','${actor}');
+insert into vendors values('11dc9002-2b15-4277-b38a-aa5c2b539311','${company}','8bd43081-6174-41cd-a6ad-12bb781adf21');
+insert into purchase_invoices values('${invoice}','${company}','PIN-2026-0019','11dc9002-2b15-4277-b38a-aa5c2b539311','paid',77744.99);
+insert into transaction_events(id,company_id,source_id,event_date,primary_journal_id) values('${event}','${company}','${payment}','2026-12-02','${journal}');
+insert into purchase_invoice_payments(id,company_id,purchase_invoice_id,amount,rounding_off_amount,paid_at,journal_id,transaction_event_id) values
+('${payment}','${company}','${invoice}',67744.99,0.01,'2026-12-02','${journal}','${event}'),
+('acc6771c-8bd2-42fd-82fe-2df90f2e29f2','${company}','${invoice}',10000,0,'2026-12-01',null,null);
+insert into ledger_entries(id,company_id,journal_id,source_type,source_id,transaction_event_id,entry_date,entry_type,amount,journal_line,account_head_id) values
+('837ebe69-bea2-43bb-89d7-5d36c46b061d','${company}','${journal}','purchase_invoice_payment','${payment}','${event}','2026-12-02','debit',67744.99,'Vendor Payable','8bd43081-6174-41cd-a6ad-12bb781adf21'),
+('7285714c-eedc-420d-9544-ffc2aab1ea5a','${company}','${journal}','purchase_invoice_payment','${payment}','${event}','2026-12-02','debit',67744.99,'Rounding Off','9a15878c-7eea-471a-8274-77055fc1ef44'),
+('c80162dd-efa9-4728-809d-4cfceb22c132','${company}','${journal}','purchase_invoice_payment','${payment}','${event}','2026-12-02','credit',67744.99,'Bank/Cash','adebf915-c9be-48dc-bace-78ae33cb60f7');
+`);
+await db.exec(sync);
+await db.exec(prevention);
+await db.exec(prevention);
+const scalar = async (sql) => Object.values((await db.query(sql)).rows[0])[0];
+const snapshot = async () => JSON.stringify((await db.query(`
+select jsonb_build_object(
+ 'ledger',(select jsonb_agg(t order by id) from ledger_entries t),
+ 'payments',(select jsonb_agg(t order by id) from purchase_invoice_payments t),
+ 'events',(select jsonb_agg(t order by id) from transaction_events t),
+ 'invoice',(select to_jsonb(t) from purchase_invoices t)) as state`)).rows);
+const edit = (amount = 67744.99, date = "2026-12-03", targetCompany = company) => db.query(
+  "select edit_purchase_invoice_payment_atomic($1,$2,$3,$4::jsonb)",
+  [targetCompany,actor,journal,JSON.stringify({amount,entry_date:date,reference_number:"test"})],
+);
+const rejectsUnchanged = async (fn, regex) => {
+  const before = await snapshot();
+  await assert.rejects(fn, regex);
+  assert.equal(await snapshot(), before);
+};
+await rejectsUnchanged(() => edit(), /inconsistent/);
+await db.exec(repair);
+assert.equal(await scalar("select sum(case when entry_type='debit' then amount else -amount end) from ledger_entries"), "0.00");
+assert.equal(await scalar(`select rounding_off_amount from purchase_invoice_payments where id='${payment}'`), "0.00");
+assert.equal(await scalar("select count(*) from ledger_entries"), 2);
+const repaired = await snapshot();
+await db.exec(repair);
+assert.equal(await snapshot(), repaired);
+console.log("PASS exact incident repaired, cash/date preserved, rerun unchanged");
+
+await edit();
+assert.equal(await scalar(`select paid_at::text from purchase_invoice_payments where id='${payment}'`), "2026-12-03");
+assert.equal(await scalar(`select event_date::text from transaction_events where id='${event}'`), "2026-12-03");
+assert.equal(await scalar("select count(distinct entry_date) from ledger_entries"), 1);
+await rejectsUnchanged(() => edit(80000), /exceeds/);
+await rejectsUnchanged(() => edit(0), /positive/);
+await rejectsUnchanged(() => edit(67744.99,"2026-12-03","00000000-0000-0000-0000-000000000099"), /authorized/);
+await db.exec(`update employees set permission_overrides='{"edit_transactions":false}'`);
+await rejectsUnchanged(() => edit(), /authorized/);
+await db.exec(`update employees set permission_overrides='{}'`);
+console.log("PASS atomic date edit; overpayment, zero, cross-tenant, explicit permission denial rejected");
+
+await edit(60000);
+assert.equal(await scalar("select status::text from purchase_invoices"), "partially_paid");
+assert.equal(await scalar("select sum(case when entry_type='debit' then amount else -amount end) from ledger_entries"), "0.00");
+console.log("PASS amount correction updates both lines and invoice status");
+
+for (const rounding of [0.01,-0.01]) {
+  const amount = 67744.99 + rounding;
+  await db.exec(`
+  update purchase_invoice_payments set amount=${amount},rounding_off_amount=${rounding} where id='${payment}';
+  update ledger_entries set amount=case when journal_line='Bank/Cash' then ${amount} else 67744.99 end;
+  insert into ledger_entries(id,company_id,journal_id,source_type,source_id,transaction_event_id,entry_date,entry_type,amount,journal_line,account_head_id) values
+  ('7285714c-eedc-420d-9544-ffc2aab1ea5a','${company}','${journal}','purchase_invoice_payment','${payment}','${event}','2026-12-03','${rounding > 0 ? "debit" : "credit"}',0.01,'Rounding Off','9a15878c-7eea-471a-8274-77055fc1ef44');
+  `);
+  const beforeAmounts = (await db.query("select journal_line,amount from ledger_entries order by id")).rows;
+  await edit(amount,"2026-12-04");
+  assert.deepEqual((await db.query("select journal_line,amount from ledger_entries order by id")).rows, beforeAmounts);
+  assert.equal(await scalar("select sum(case when entry_type='debit' then amount else -amount end) from ledger_entries"), "0.00");
+  await rejectsUnchanged(() => edit(50000), /final payment/);
+  await db.exec("delete from ledger_entries where journal_line='Rounding Off'");
+}
+console.log("PASS positive/negative rounding preserved on date edits; invalid rounded partial rejected");
+
+await db.exec(`
+update purchase_invoice_payments set amount=67744.99,rounding_off_amount=0 where id='${payment}';
+update ledger_entries set amount=67744.99;
+create function fail_payment_update() returns trigger language plpgsql as $$ begin raise exception 'injected payment failure'; end $$;
+create trigger fail_payment before update on purchase_invoice_payments for each row execute function fail_payment_update();
+`);
+await rejectsUnchanged(() => edit(60000,"2026-12-05"), /injected payment failure/);
+await db.exec("drop trigger fail_payment on purchase_invoice_payments");
+console.log("PASS failure after ledger write rolls back ledger, event trigger, payment and invoice");
+
+await db.exec(`
+update purchase_invoice_payments set paid_at='2026-12-02' where id='${payment}';
+update ledger_entries set entry_date='2026-12-02';
+update ledger_entries set amount=12 where journal_line='Bank/Cash';
+`);
+await assert.rejects(() => db.exec(repair), /no longer matches/);
+await db.exec("rollback");
+console.log("PASS repair refuses unexpected changed data");
+await db.close();
