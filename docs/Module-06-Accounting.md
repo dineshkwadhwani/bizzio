@@ -174,6 +174,12 @@ documents can also be attached when recording payment.
   balance, create a Vendor Payable → Bank/Cash journal, and can carry a
   reference document. The document is visible on the purchase invoice and in
   the Transaction Report.
+- On the purchase-invoice detail page, **Add Payment** defaults the unsettled
+  balance to the next whole rupee and shows the difference as Rounding Off
+  (for example, 67,744.99 payable becomes 67,745.00 paid plus 0.01 rounding
+  expense). It accounts for preceding draft payments; exact whole-rupee
+  balances have no rounding. Users can still enter exact or partial payments.
+  The invoice amount itself is unchanged.
 - **Receive Payment** supports invoice settlement, customer advances, and
   standalone receipts. Invoice settlement supports multiple invoice
   allocations and records the received date, payment mode, reference, TDS,
@@ -232,13 +238,18 @@ handler's unconditional amount update: all three payment lines became
 a journal debit-minus-credit difference of exactly 67,744.99, matching the
 company trial balance difference. The payment and event dates had saved as
 2 December; leaving the page early is not needed to reproduce this bug.
-The owner confirmed cash payments of 10,000.00 and 67,744.99 fully settle the
-77,744.99 invoice, with no rounding. The manually applied, guarded
-`20261215_repair_pin_2026_0019_payment.sql` therefore removes the corrupted
-rounding line and clears the payment's erroneous 0.01 rounding metadata,
-preserving both cash payments and their dates. It refuses unexpected data and
-does nothing on a second run after a successful repair. No live repair was
-performed during investigation.
+The initial `20261215_repair_pin_2026_0019_payment.sql` removed the corrupted
+rounding line based on an initial confirmation of no rounding. A subsequent
+read-only check confirmed that repair had been applied. The owner then clarified
+that the actual second payment was 67,745.00, not 67,744.99: the journal must
+debit Vendor Payable 67,744.99, debit Rounding Off 0.01, and credit Bank/Cash
+67,745.00. Apply the guarded follow-up
+`20261215_correct_pin_2026_0019_cash_rounding.sql` after the initial repair.
+It restores the rounding line, corrects the bank credit and payment amount,
+and preserves the payable settlement and dates. It refuses unexpected data
+and does nothing on a second run. Total cash paid is 77,745.00 against an
+invoice of 77,744.99; the 0.01 difference is a rounding expense. No production
+writes were performed by the agent.
 
 Transaction documents are shown as signed links. Purchase invoice documents,
 purchase-invoice payment documents, sales invoice attachments, expense

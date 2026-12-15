@@ -1,10 +1,32 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { nextPurchasePaymentAmounts } from "../src/lib/purchase-payment-rounding.ts";
+
+assert.deepEqual(nextPurchasePaymentAmounts(67744.99, []), {
+  amount: "67745.00", roundingOffAmount: "0.01",
+});
+assert.deepEqual(nextPurchasePaymentAmounts(100.01, []), {
+  amount: "101.00", roundingOffAmount: "0.99",
+});
+assert.deepEqual(nextPurchasePaymentAmounts(67745, []), {
+  amount: "67745.00", roundingOffAmount: "0.00",
+});
+assert.deepEqual(nextPurchasePaymentAmounts(77744.99, [
+  { amount: "10000", roundingOffAmount: "0" },
+]), { amount: "67745.00", roundingOffAmount: "0.01" });
+assert.deepEqual(nextPurchasePaymentAmounts(77744.99, [
+  { amount: "77745", roundingOffAmount: "0.01" },
+]), { amount: "", roundingOffAmount: "0" });
+assert.deepEqual(nextPurchasePaymentAmounts(0.1 + 0.2, []), {
+  amount: "1.00", roundingOffAmount: "0.70",
+});
+console.log("PASS next-rupee defaults, exact rupees, partial drafts and settled balances");
 
 const root = new URL("../", import.meta.url);
 const prevention = await readFile(new URL("supabase/migrations/20261215_atomic_purchase_payment_report_edit.sql", root), "utf8");
 const repair = await readFile(new URL("supabase/migrations/20261215_repair_pin_2026_0019_payment.sql", root), "utf8");
+const correction = await readFile(new URL("supabase/migrations/20261215_correct_pin_2026_0019_cash_rounding.sql", root), "utf8");
 const sync = await readFile(new URL("supabase/migrations/20260930_transaction_event_sync.sql", root), "utf8");
 const db = new PGlite();
 const company = "13416c65-a6a2-4ddd-a931-16c28d3c20bd";
@@ -23,10 +45,14 @@ create type ledger_source_type as enum ('purchase_invoice_payment');
 create table permission_templates(id uuid primary key,toggles jsonb);
 create table employees(id uuid primary key,company_id uuid,user_id uuid,status text,left_at timestamptz,is_finance boolean,permission_overrides jsonb,permission_template_id uuid);
 create table vendors(id uuid primary key,company_id uuid,party_account_head_id uuid);
+create table account_heads(id uuid primary key,company_id uuid,name text,type text,is_active boolean);
 create table purchase_invoices(id uuid primary key,company_id uuid,invoice_number text,vendor_id uuid,status purchase_invoice_status,total_amount numeric(14,2));
 create table transaction_events(id uuid primary key,company_id uuid,source_type text,source_id uuid,event_date date,description text,reference_number text,primary_journal_id uuid);
 create table purchase_invoice_payments(id uuid primary key,company_id uuid,purchase_invoice_id uuid,amount numeric(14,2),rounding_off_amount numeric(14,2),paid_at date,journal_id uuid,transaction_event_id uuid references transaction_events(id),reference_number text,attachment_path text,attachment_name text);
 create table ledger_entries(id uuid primary key,company_id uuid,journal_id uuid,source_type ledger_source_type,source_id uuid,transaction_event_id uuid references transaction_events(id),entry_date date,entry_type ledger_entry_type,amount numeric(14,2),journal_line text,account_head_id uuid,reference_number text,description text,notes text,attachment_path text,attachment_name text);
+alter table ledger_entries add column is_accountable boolean default true,
+  add column payment_mode text, add column created_by uuid;
+insert into account_heads values('9a15878c-7eea-471a-8274-77055fc1ef44','${company}','Rounding Off','expense',true);
 insert into permission_templates values('${actor}','{"edit_transactions":true}');
 insert into employees values('${actor}','${company}','${actor}','active',null,true,'{}','${actor}');
 insert into vendors values('11dc9002-2b15-4277-b38a-aa5c2b539311','${company}','8bd43081-6174-41cd-a6ad-12bb781adf21');
@@ -50,7 +76,7 @@ select jsonb_build_object(
  'payments',(select jsonb_agg(t order by id) from purchase_invoice_payments t),
  'events',(select jsonb_agg(t order by id) from transaction_events t),
  'invoice',(select to_jsonb(t) from purchase_invoices t)) as state`)).rows);
-const edit = (amount = 67744.99, date = "2026-12-03", targetCompany = company) => db.query(
+const edit = (amount = 67745.00, date = "2026-12-03", targetCompany = company) => db.query(
   "select edit_purchase_invoice_payment_atomic($1,$2,$3,$4::jsonb)",
   [targetCompany,actor,journal,JSON.stringify({amount,entry_date:date,reference_number:"test"})],
 );
@@ -67,9 +93,34 @@ assert.equal(await scalar("select count(*) from ledger_entries"), 2);
 const repaired = await snapshot();
 await db.exec(repair);
 assert.equal(await snapshot(), repaired);
-console.log("PASS exact incident repaired, cash/date preserved, rerun unchanged");
+console.log("PASS initial incident repair reproduces applied production state; rerun unchanged");
+
+await db.exec(`
+create function fail_correction() returns trigger language plpgsql as $$ begin raise exception 'injected correction failure'; end $$;
+create trigger fail_correction before update on purchase_invoice_payments for each row execute function fail_correction();
+`);
+const beforeCorrection = await snapshot();
+await assert.rejects(() => db.exec(correction), /injected correction failure/);
+await db.exec("rollback");
+assert.equal(await snapshot(), beforeCorrection);
+await db.exec("drop trigger fail_correction on purchase_invoice_payments");
+console.log("PASS follow-up correction failure rolls back bank and rounding changes");
+await db.exec(correction);
+assert.deepEqual((await db.query("select journal_line,entry_type,amount from ledger_entries order by journal_line")).rows, [
+  { journal_line: "Bank/Cash", entry_type: "credit", amount: "67745.00" },
+  { journal_line: "Rounding Off", entry_type: "debit", amount: "0.01" },
+  { journal_line: "Vendor Payable", entry_type: "debit", amount: "67744.99" },
+]);
+assert.equal(await scalar(`select amount from purchase_invoice_payments where id='${payment}'`), "67745.00");
+assert.equal(await scalar(`select rounding_off_amount from purchase_invoice_payments where id='${payment}'`), "0.01");
+assert.equal(await scalar(`select paid_at::text from purchase_invoice_payments where id='${payment}'`), "2026-12-02");
+const corrected = await snapshot();
+await db.exec(correction);
+assert.equal(await snapshot(), corrected);
+console.log("PASS follow-up restores actual cash 67745.00 and rounding 0.01; rerun unchanged");
 
 await edit();
+assert.equal(await scalar("select amount from ledger_entries where journal_line='Rounding Off'"), "0.01");
 assert.equal(await scalar(`select paid_at::text from purchase_invoice_payments where id='${payment}'`), "2026-12-03");
 assert.equal(await scalar(`select event_date::text from transaction_events where id='${event}'`), "2026-12-03");
 assert.equal(await scalar("select count(distinct entry_date) from ledger_entries"), 1);
@@ -81,6 +132,11 @@ await rejectsUnchanged(() => edit(), /authorized/);
 await db.exec(`update employees set permission_overrides='{}'`);
 console.log("PASS atomic date edit; overpayment, zero, cross-tenant, explicit permission denial rejected");
 
+await db.exec(`
+delete from ledger_entries where journal_line='Rounding Off';
+update purchase_invoice_payments set amount=67744.99,rounding_off_amount=0 where id='${payment}';
+update ledger_entries set amount=67744.99;
+`);
 await edit(60000);
 assert.equal(await scalar("select status::text from purchase_invoices"), "partially_paid");
 assert.equal(await scalar("select sum(case when entry_type='debit' then amount else -amount end) from ledger_entries"), "0.00");
@@ -121,4 +177,7 @@ update ledger_entries set amount=12 where journal_line='Bank/Cash';
 await assert.rejects(() => db.exec(repair), /no longer matches/);
 await db.exec("rollback");
 console.log("PASS repair refuses unexpected changed data");
+await assert.rejects(() => db.exec(correction), /does not match/);
+await db.exec("rollback");
+console.log("PASS follow-up correction refuses unexpected changed data");
 await db.close();

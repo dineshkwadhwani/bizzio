@@ -10,7 +10,7 @@
     "seed:superadmin": "tsx scripts/seed-superadmin.ts",
     "check:modules": "tsx scripts/check-module-registry.ts",
     "check:access": "tsx scripts/check-route-access.ts",
-    "check:purchase-payments": "node scripts/check-purchase-payment-edits.mjs",
+    "check:purchase-payments": "tsx scripts/check-purchase-payment-edits.mjs",
     "check:plans": "tsx scripts/check-plans.ts"
   },
   "dependencies": {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { nextPurchasePaymentAmounts } from "@/lib/purchase-payment-rounding";
 
 type PaymentDraft = {
   id: string;
@@ -277,8 +278,7 @@ export default function PurchaseInvoiceDetailPage() {
                     {
                       id: crypto.randomUUID(),
                       mode: "bank_transfer",
-                      amount: current.length === 0 ? balance.toFixed(2) : "",
-                      roundingOffAmount: "0",
+                      ...nextPurchasePaymentAmounts(balance, current),
                       reference: "",
                       comment: "",
                       date: new Date().toISOString().slice(0, 10),
@@ -493,8 +493,9 @@ export default function PurchaseInvoiceDetailPage() {
                     0,
                   )
                   .toFixed(2)}{" "}
-                of ₹{balance.toFixed(2)} remaining. Rounding off is applied to
-                the final payment.
+                of ₹{balance.toFixed(2)} remaining. New payments default to the
+                next whole rupee. You can enter an exact or partial amount;
+                rounding off is applied to the final payment.
               </p>
             )}
             <button
