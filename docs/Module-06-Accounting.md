@@ -180,6 +180,19 @@ documents can also be attached when recording payment.
   expense). It accounts for preceding draft payments; exact whole-rupee
   balances have no rounding. Users can still enter exact or partial payments.
   The invoice amount itself is unchanged.
+- Both the recording form and recorded-payment rows on the invoice edit form
+  show a read-only **Rounding off** field. Entering actual cash above the
+  remaining payable automatically puts the excess in this field. The edit
+  form and API share split-GST total calculations so a one-paise tax-split
+  difference cannot hide the rounding adjustment.
+- Invoice edits validate the sum of **amount paid minus signed rounding**,
+  including payments omitted from the edit payload, rather than gross cash.
+  Edited payment journals debit the settled payable, credit actual Bank/Cash,
+  and separately debit positive rounding (or credit negative rounding).
+  Unchanged payments are not rebuilt. Apply
+  `20261215_purchase_invoice_edit_rounding.sql` before deploying these changes;
+  the old function can reject valid rounded payments with "Payments cannot
+  exceed the revised purchase invoice total".
 - **Receive Payment** supports invoice settlement, customer advances, and
   standalone receipts. Invoice settlement supports multiple invoice
   allocations and records the received date, payment mode, reference, TDS,
@@ -231,6 +244,9 @@ before deploying the matching code.
 rounding, date and amount changes, permissions, overpayment rejection, and
 rollback after an injected failure on an isolated in-memory PGlite database.
 It does not load environment credentials or contact production.
+The same check exercises the invoice-edit RPC and its actual document-journal
+dependency, including excess cash, signed rounding, unchanged payment journals,
+omitted payments, invalid settlement, and rollback after payment update failure.
 
 On 15 December 2026, a date edit on PIN-2026-0019 exposed the old report
 handler's unconditional amount update: all three payment lines became

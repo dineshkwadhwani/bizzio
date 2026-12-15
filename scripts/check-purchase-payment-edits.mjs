@@ -1,7 +1,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-import { nextPurchasePaymentAmounts } from "../src/lib/purchase-payment-rounding.ts";
+import { nextPurchasePaymentAmounts, purchasePaymentRounding } from "../src/lib/purchase-payment-rounding.ts";
+import { calculatePurchaseInvoiceLine, purchaseInvoiceTotals } from "../src/lib/purchase-invoice-amounts.ts";
 
 assert.deepEqual(nextPurchasePaymentAmounts(67744.99, []), {
   amount: "67745.00", roundingOffAmount: "0.01",
@@ -22,6 +23,18 @@ assert.deepEqual(nextPurchasePaymentAmounts(0.1 + 0.2, []), {
   amount: "1.00", roundingOffAmount: "0.70",
 });
 console.log("PASS next-rupee defaults, exact rupees, partial drafts and settled balances");
+assert.equal(purchasePaymentRounding(67745, 67744.99), "0.01");
+assert.equal(purchasePaymentRounding(67746, 67744.99), "1.01");
+assert.equal(purchasePaymentRounding(67744.99, 67744.99), "0.00");
+assert.equal(purchasePaymentRounding(10000, 67744.99), "0.00");
+assert.equal(purchasePaymentRounding(67744, 67744.99), "-0.99");
+console.log("PASS actual amount produces separate upper/lower rounding, exact and partial settlement");
+const splitGstTotals = purchaseInvoiceTotals([
+  calculatePurchaseInvoiceLine({qty:1,rate:65885.59,gst_percent:18,gst_type:"cgst_sgst"}),
+]);
+assert.deepEqual(splitGstTotals, {base:65885.59,gst:11859.4,total:77744.99});
+assert.equal(purchasePaymentRounding(67745, splitGstTotals.total - 10000), "0.01");
+console.log("PASS invoice edit and API share split-GST totals for the exact one-paise incident");
 
 const root = new URL("../", import.meta.url);
 const prevention = await readFile(new URL("supabase/migrations/20261215_atomic_purchase_payment_report_edit.sql", root), "utf8");
@@ -180,4 +193,71 @@ console.log("PASS repair refuses unexpected changed data");
 await assert.rejects(() => db.exec(correction), /does not match/);
 await db.exec("rollback");
 console.log("PASS follow-up correction refuses unexpected changed data");
+
+await db.exec(`
+create type payment_mode as enum ('cash','cheque','bank_transfer');
+create type gst_type as enum ('cgst_sgst','igst');
+alter type ledger_source_type add value 'purchase_invoice_issued';
+alter type ledger_source_type add value 'invoice_issued';
+alter table ledger_entries alter column id set default gen_random_uuid();
+alter table ledger_entries add column created_at timestamptz default now();
+alter table purchase_invoice_payments add column payment_mode payment_mode default 'bank_transfer';
+alter table transaction_events add column event_type text, add column created_by uuid;
+alter table purchase_invoices add column purchase_order_id uuid, add column title text,
+  add column vendor_invoice_number text, add column invoice_date date,
+  add column due_date date, add column base_amount numeric(14,2), add column gst_amount numeric(14,2),
+  add column attachment_path text, add column attachment_name text;
+create table purchase_invoice_line_items (
+  id uuid default gen_random_uuid(), purchase_invoice_id uuid, company_id uuid, account_head_id uuid,
+  description text, qty numeric, rate numeric, gst_percent numeric, gst_type gst_type,
+  cgst_amount numeric, sgst_amount numeric, igst_amount numeric, line_total numeric
+);
+insert into account_heads values('adebf915-c9be-48dc-bace-78ae33cb60f7','${company}','Bank Account','asset',true);
+update ledger_entries set amount=67744.99;
+update purchase_invoice_payments set reference_number='test' where id='${payment}';
+`);
+await db.exec(await readFile(new URL("supabase/migrations/20261009_atomic_invoice_documents.sql", root), "utf8"));
+await db.exec(await readFile(new URL("supabase/migrations/20261013_fix_atomic_document_lookup.sql", root), "utf8"));
+await db.exec(await readFile(new URL("supabase/migrations/20261015_fix_atomic_document_delete_journal_ambiguity.sql", root), "utf8"));
+const documentEdit = await readFile(new URL("supabase/migrations/20261215_purchase_invoice_edit_rounding.sql", root), "utf8");
+await db.exec(documentEdit);
+await db.exec(documentEdit);
+const editInvoicePayment = (amount, rounding, date = "2026-12-03") => db.query(
+  "select post_atomic_purchase_invoice_edit_with_payments($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb)",
+  [company, actor, invoice,
+    JSON.stringify({vendor_id:"11dc9002-2b15-4277-b38a-aa5c2b539311",total_amount:77744.99,title:"Edited invoice",invoice_date:"2026-12-02"}),
+    JSON.stringify([{account_head_id:actor,description:"Purchase",qty:1,rate:77744.99,gst_percent:0,gst_type:"igst",cgst_amount:0,sgst_amount:0,igst_amount:0,line_total:77744.99}]),
+    JSON.stringify([{source_type:"purchase_invoice_issued",event_type:"purchase_invoice",entry_date:"2026-12-02",description:"Edited invoice",lines:[
+      {account_head_id:actor,entry_type:"debit",amount:77744.99,label:"Purchase"},
+      {account_head_id:"8bd43081-6174-41cd-a6ad-12bb781adf21",entry_type:"credit",amount:77744.99,label:"Vendor Payable"},
+    ]}]),
+    JSON.stringify([{id:payment,amount,rounding_off_amount:rounding,paid_at:date,payment_mode:"bank_transfer",reference_number:"test"}]),
+  ],
+);
+for (const [amount, rounding] of [[67746,1.01],[67745,0.01],[67744,-0.99],[67744.99,0]]) {
+  await editInvoicePayment(amount,rounding);
+  assert.equal(await scalar(`select amount from purchase_invoice_payments where id='${payment}'`), amount.toFixed(2));
+  assert.equal(await scalar(`select rounding_off_amount from purchase_invoice_payments where id='${payment}'`), rounding.toFixed(2));
+  assert.equal(await scalar(`select amount from ledger_entries where journal_id='${journal}' and journal_line='Vendor Payable'`), "67744.99");
+  assert.equal(await scalar(`select amount from ledger_entries where journal_id='${journal}' and journal_line='Bank/Cash'`), amount.toFixed(2));
+  assert.equal(await scalar("select sum(case when entry_type='debit' then amount else -amount end) from ledger_entries"), "0.00");
+  assert.equal(await scalar("select status::text from purchase_invoices"), "paid");
+}
+console.log("PASS invoice edit accepts excess cash as rounding and posts balanced signed rounding journals");
+await editInvoicePayment(67745,0.01);
+const paymentLedger = async () => (await db.query(`select * from ledger_entries where journal_id='${journal}' order by id`)).rows;
+const unchangedPayment = await paymentLedger();
+await editInvoicePayment(67745,0.01);
+assert.deepEqual(await paymentLedger(), unchangedPayment);
+await rejectsUnchanged(() => editInvoicePayment(67745,0), /after rounding off cannot exceed/);
+await rejectsUnchanged(() => editInvoicePayment(50000,0.01), /final payment/);
+await db.exec(`
+create trigger fail_payment before update on purchase_invoice_payments
+for each row execute function fail_payment_update();
+`);
+await rejectsUnchanged(() => editInvoicePayment(67746,1.01), /injected payment failure/);
+await db.exec("drop trigger fail_payment on purchase_invoice_payments");
+await editInvoicePayment(60000,0);
+assert.equal(await scalar("select status::text from purchase_invoices"), "partially_paid");
+console.log("PASS invoice edit preserves unchanged payments, rejects excess settlement and rolls back failures");
 await db.close();

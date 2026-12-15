@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { collectTransactionAttachmentRefs, removeUnreferencedAttachments } from "@/lib/attachment-cleanup";
 import { effectiveToggles, hasPermission } from "@/lib/permissions";
 import { canEditInvoices, isFinanceManager } from "@/lib/transaction-access";
+import { calculatePurchaseInvoiceLine, purchaseInvoiceTotals } from "@/lib/purchase-invoice-amounts";
 
 const LineSchema = z.object({
   description: z.string().trim().min(1),
@@ -31,18 +32,13 @@ const EditSchema = z.object({
     payment_mode: z.enum(["cash", "cheque", "bank_transfer"]),
     reference_number: z.string().optional().or(z.literal("")),
     amount: z.coerce.number().positive(),
+    rounding_off_amount: z.coerce.number().optional(),
     paid_at: z.string().date(),
     attachment_path: z.string().trim().nullable().optional(),
     attachment_name: z.string().trim().nullable().optional(),
     remove_attachment: z.boolean().optional()
   })).optional()
 });
-
-function calculateLine(line: z.infer<typeof LineSchema>) {
-  const base = Number((line.qty * line.rate).toFixed(2));
-  const gst = Number((base * line.gst_percent / 100).toFixed(2));
-  return { ...line, cgst_amount: line.gst_type === "cgst_sgst" ? Number((gst / 2).toFixed(2)) : 0, sgst_amount: line.gst_type === "cgst_sgst" ? Number((gst / 2).toFixed(2)) : 0, igst_amount: line.gst_type === "igst" ? gst : 0, line_total: Number((base + gst).toFixed(2)) };
-}
 
 export async function GET(_request: Request, { params }: { params: { id: string } }) {
   try {
@@ -121,6 +117,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       const nextAttachmentPath = editedPayment.remove_attachment ? null : editedPayment.attachment_path?.trim() || null;
       const nextAttachmentName = editedPayment.remove_attachment ? null : editedPayment.attachment_name?.trim() || null;
       return Number(previousPayment.amount) !== Number(editedPayment.amount)
+        || Number(previousPayment.rounding_off_amount || 0) !== Number(editedPayment.rounding_off_amount ?? previousPayment.rounding_off_amount ?? 0)
         || previousPayment.payment_mode !== editedPayment.payment_mode
         || (previousPayment.reference_number || null) !== (editedPayment.reference_number?.trim() || null)
         || previousPayment.paid_at !== editedPayment.paid_at
@@ -173,16 +170,15 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     if (accountError) return NextResponse.json({ error: accountError.message }, { status: 500 });
     const accountById = new Map((purchaseAccounts ?? []).map((account: any) => [account.id, account]));
     if (parsed.data.lines.some((line) => !accountById.has(line.account_head_id))) return NextResponse.json({ error: "Each purchase line must use an active expense or asset account from this company." }, { status: 400 });
-    const calculated = parsed.data.lines.map(calculateLine);
-    const base = Number(calculated.reduce((sum, line) => sum + line.qty * line.rate, 0).toFixed(2));
-    const gst = Number(calculated.reduce((sum, line) => sum + line.cgst_amount + line.sgst_amount + line.igst_amount, 0).toFixed(2));
-    const total = Number((base + gst).toFixed(2));
+    const calculated = parsed.data.lines.map(calculatePurchaseInvoiceLine);
+    const { base, gst, total } = purchaseInvoiceTotals(calculated);
     const editedPaidTotal = parsed.data.payments
       ? (payments ?? []).reduce((sum: number, payment: any) => {
         const edited = parsed.data.payments?.find((item) => item.id === payment.id);
-        return sum + Number(edited?.amount ?? payment.amount ?? 0) - Number(payment.rounding_off_amount || 0);
+        return sum + Number(edited?.amount ?? payment.amount ?? 0) - Number(edited?.rounding_off_amount ?? payment.rounding_off_amount ?? 0);
       }, 0)
       : paidTotal;
+    if (Number(editedPaidTotal.toFixed(2)) > total) return NextResponse.json({ error: "Payments after rounding off cannot exceed the revised purchase invoice total." }, { status: 400 });
 
     const { data: inputGst } = await supabase.from("account_heads").select("id").eq("company_id", companyId).eq("name", "Paid GST").eq("type", "asset").eq("is_active", true).single();
     if (gst > 0 && !inputGst) return NextResponse.json({ error: "Paid GST account is missing." }, { status: 400 });

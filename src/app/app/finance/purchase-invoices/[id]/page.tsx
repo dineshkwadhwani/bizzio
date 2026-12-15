@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { nextPurchasePaymentAmounts } from "@/lib/purchase-payment-rounding";
+import { nextPurchasePaymentAmounts, purchasePaymentRounding } from "@/lib/purchase-payment-rounding";
 
 type PaymentDraft = {
   id: string;
@@ -339,14 +339,7 @@ export default function PurchaseInvoiceDetailPage() {
                               0,
                               balance - alreadySettled,
                             );
-                            const difference = enteredAmount - lineBalance;
-                            const automaticRounding =
-                              enteredAmount > lineBalance ||
-                              (enteredAmount > 0 &&
-                                difference < 0 &&
-                                Math.abs(difference) <= 10)
-                                ? difference.toFixed(2)
-                                : "0";
+                            const automaticRounding = purchasePaymentRounding(enteredAmount, lineBalance);
                             return current.map((item) =>
                               item.id === line.id
                                 ? {
@@ -366,17 +359,8 @@ export default function PurchaseInvoiceDetailPage() {
                         className="input mt-1 w-full"
                         type="number"
                         step="0.01"
-                        disabled
+                        readOnly
                         value={line.roundingOffAmount}
-                        onChange={(e) =>
-                          setPaymentLines((current) =>
-                            current.map((item) =>
-                              item.id === line.id
-                                ? { ...item, roundingOffAmount: e.target.value }
-                                : item,
-                            ),
-                          )
-                        }
                       />
                     </label>
                     <label className="block">

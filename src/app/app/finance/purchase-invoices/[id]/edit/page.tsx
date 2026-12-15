@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { purchasePaymentRounding } from "@/lib/purchase-payment-rounding";
+import { calculatePurchaseInvoiceLine, purchaseInvoiceTotals } from "@/lib/purchase-invoice-amounts";
 
 const empty = {
   description: "",
@@ -78,6 +80,7 @@ export default function EditPurchaseInvoicePage() {
             payment_mode: payment.payment_mode,
             reference_number: payment.reference_number || "",
             amount: Number(payment.amount),
+            rounding_off_amount: Number(payment.rounding_off_amount || 0),
             paid_at: payment.paid_at,
             attachment_path: payment.attachment_path || null,
             attachment_name: payment.attachment_name || "",
@@ -129,18 +132,23 @@ export default function EditPurchaseInvoicePage() {
     return { path: result.data.path, name: file.name };
   }
   function updatePayment(index: number, key: string, value: string) {
-    setPaymentEdits((old) =>
-      old.map((payment, i) =>
+    setPaymentEdits((old) => {
+      const otherSettled = old.reduce((sum, payment, i) =>
+        i === index ? sum : sum + Number(payment.amount || 0) - Number(payment.rounding_off_amount || 0), 0);
+      return old.map((payment, i) =>
         i === index
           ? {
               ...payment,
               [key]: value,
+              ...(key === "amount" ? {
+                rounding_off_amount: Number(purchasePaymentRounding(Number(value || 0), totals.total - otherSettled)),
+              } : {}),
               remove_attachment:
                 key === "attachment_path" ? false : payment.remove_attachment,
             }
           : payment,
-      ),
-    );
+      );
+    });
   }
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -172,6 +180,7 @@ export default function EditPurchaseInvoicePage() {
           payments: paymentEdits.map((payment) => ({
             ...payment,
             amount: Number(payment.amount),
+            rounding_off_amount: Number(payment.rounding_off_amount || 0),
             remove_attachment: payment.remove_attachment || false,
           })),
         }),
@@ -234,16 +243,12 @@ export default function EditPurchaseInvoicePage() {
         {error || "Loading purchase invoice…"}
       </div>
     );
-  const totals = lines.reduce(
-    (result, line) => {
-      const base = Number(line.qty || 0) * Number(line.rate || 0);
-      result.base += base;
-      result.gst += (base * Number(line.gst_percent || 0)) / 100;
-      result.total += lineTotal(line);
-      return result;
-    },
-    { base: 0, gst: 0, total: 0 },
-  );
+  const totals = purchaseInvoiceTotals(lines.map((line) => calculatePurchaseInvoiceLine({
+    qty: Number(line.qty || 0),
+    rate: Number(line.rate || 0),
+    gst_percent: Number(line.gst_percent || 0),
+    gst_type: line.gst_type,
+  })));
   return (
     <div className="max-w-4xl">
       <Link
@@ -468,8 +473,9 @@ export default function EditPurchaseInvoicePage() {
               Payments recorded against this invoice
             </h2>
             <p className="mt-1 text-xs text-ink-500">
-              Changes here update only the selected payment journal. Existing
-              payments remain unchanged unless you edit them.
+              Enter the actual amount paid. Any amount above the remaining
+              invoice balance is shown as rounding off, not additional settlement.
+              Existing payments remain unchanged unless you edit them.
             </p>
             <div className="mt-4 space-y-4">
               {paymentEdits.map((payment, index) => (
@@ -479,7 +485,7 @@ export default function EditPurchaseInvoicePage() {
                 >
                   <div className="grid gap-3 md:grid-cols-4">
                     <label>
-                      <span className="label">Amount</span>
+                      <span className="label">Amount paid</span>
                       <input
                         className="input"
                         type="number"
@@ -489,6 +495,16 @@ export default function EditPurchaseInvoicePage() {
                         onChange={(e) =>
                           updatePayment(index, "amount", e.target.value)
                         }
+                      />
+                    </label>
+                    <label>
+                      <span className="label">Rounding off</span>
+                      <input
+                        className="input"
+                        type="number"
+                        step="0.01"
+                        readOnly
+                        value={Number(payment.rounding_off_amount || 0).toFixed(2)}
                       />
                     </label>
                     <label>

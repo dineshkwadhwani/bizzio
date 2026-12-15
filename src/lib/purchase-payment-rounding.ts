@@ -1,3 +1,12 @@
+export function purchasePaymentRounding(amount: number, balance: number) {
+  const amountPaise = Math.round(amount * 100);
+  const balancePaise = Math.max(0, Math.round(balance * 100));
+  const difference = amountPaise - balancePaise;
+  return amountPaise > 0 && (difference > 0 || (difference < 0 && difference >= -1000))
+    ? (difference / 100).toFixed(2)
+    : "0.00";
+}
+
 export function nextPurchasePaymentAmounts(
   balance: number,
   drafts: { amount: string; roundingOffAmount: string }[],
