@@ -25,13 +25,20 @@ export default async function QuotationsPage() {
 
   const [{ data: quotations }, { data: customers }] = await Promise.all([supabase
     .from("quotations")
-    .select("*, customer:customers(id, name)")
+    .select("*, customer:customers(id, name), line_items:quotation_line_items(line_total)")
     .eq("company_id", employee.company_id)
     .order("created_at", { ascending: false }), supabase
     .from("customers")
     .select("id, name")
     .eq("company_id", employee.company_id)
     .order("name", { ascending: true })]);
+  const quotationRows = (quotations ?? []).map((quotation) => ({
+    ...quotation,
+    total_amount: quotation.line_items.reduce(
+      (total: number, line: { line_total: number | string | null }) => total + Number(line.line_total || 0),
+      0
+    )
+  }));
 
   return (
     <div>
@@ -42,7 +49,7 @@ export default async function QuotationsPage() {
         </Link>
       </div>
 
-      <FinanceDocumentList kind="quotation" rows={quotations ?? []} parties={customers ?? []} />
+      <FinanceDocumentList kind="quotation" rows={quotationRows} parties={customers ?? []} />
     </div>
   );
 }
