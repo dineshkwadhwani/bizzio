@@ -288,7 +288,6 @@ export default function QuotationDetailPage() {
         <div className="flex flex-wrap gap-3">
           {!data.canManageStatus && <>
           <button type="button" className="btn-secondary" disabled={savingChanges} onClick={() => void saveChanges()}>{savingChanges ? "Saving…" : "Save Changes"}</button>
-          <button type="button" className="btn-secondary" disabled={savingChanges} onClick={() => setReviewOpen(true)}>Review Quotation Email</button>
           {data.quotation.status === "draft" && (
             <button type="button" className="btn-secondary flex-1" disabled={loading} onClick={() => updateStatus("reviewed")}>
               {loading ? "Updating…" : "Mark Reviewed"}
@@ -307,13 +306,14 @@ export default function QuotationDetailPage() {
               </button>
             </>
           )}
-          {emailMessage && <p role="status" aria-live="polite" className={`w-full rounded-lg px-3 py-2 text-sm ${emailMessage.startsWith("Quotation email sent") ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"}`}>{emailMessage}</p>}
-          {data.quotation.status === "sent" && (
-            <div className="w-full rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
-              Quotation status is Sent. Use “Review Quotation Email” to review and send the quotation details by email.
-            </div>
-          )}
           </>}
+        <button type="button" className="btn-secondary" disabled={savingChanges || emailSending} onClick={() => setReviewOpen(true)}>Review Quotation Email</button>
+        {emailMessage && <p role="status" aria-live="polite" className={`w-full rounded-lg px-3 py-2 text-sm ${emailMessage.startsWith("Quotation email sent") ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"}`}>{emailMessage}</p>}
+        {data.quotation.status === "sent" && (
+          <div className="w-full rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+            Quotation status is Sent. Use “Review Quotation Email” to review and send the quotation details by email.
+          </div>
+        )}
       </div>
     </div>
       {reviewOpen && (

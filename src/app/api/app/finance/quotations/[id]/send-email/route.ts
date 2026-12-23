@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSales } from "@/lib/auth-guard";
+import { requireFinance, requireSales } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { isCompanyNotificationEnabled } from "@/lib/notifications";
 import { emailTemplates } from "@/lib/resend";
@@ -11,9 +11,18 @@ const NOTIFICATION_TYPE = "quotation_email_send";
 const REPLY_TO = "operations@tracksoftsolutions.com";
 const SendSchema = z.object({ sendCopy: z.boolean().default(false) });
 
+async function requireQuotationEmailAccess() {
+  try {
+    return await requireSales("sales_quotations");
+  } catch (error) {
+    if (!(error instanceof Response) || error.status !== 403) throw error;
+    return requireFinance("edit_transactions");
+  }
+}
+
 export async function POST(request: Request, { params }: { params: { id: string } }) {
   try {
-    const guard = await requireSales("sales_quotations");
+    const guard = await requireQuotationEmailAccess();
     const parsed = SendSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) return NextResponse.json({ error: "Invalid email options." }, { status: 400 });
     if (!(await isCompanyNotificationEnabled(guard.employee.company_id, NOTIFICATION_TYPE))) {
