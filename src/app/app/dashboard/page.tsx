@@ -106,6 +106,8 @@ export default async function EmployeeDashboard() {
   const canFinance =
     moduleEnabled(featureBundle, "finance") &&
     hasCapability(employee, "finance");
+  const canManageQuotationStatus =
+    canFinance && hasPermission(toggles, "edit_transactions");
   const canOperations =
     moduleEnabled(featureBundle, "operations") &&
     hasCapability(employee, "operations");
@@ -265,15 +267,15 @@ export default async function EmployeeDashboard() {
             tone="orange"
           />
         )}
-        {canSales && hasPermission(toggles, "sales_quotations") && (
+        {(canSales && hasPermission(toggles, "sales_quotations")) || canManageQuotationStatus ? (
           <ActionTile
             href="/app/finance/quotations"
-            label="Create Quotation"
-            description="Sales action"
+            label={canManageQuotationStatus && !canSales ? "Quotations" : "Create Quotation"}
+            description={canManageQuotationStatus && !canSales ? "Finance action" : "Sales action"}
             icon={Send}
             tone="orange"
           />
-        )}
+        ) : null}
         {canPayments && hasPermission(toggles, "finance_make_payments") && (
           <ActionTile
             href="/app/finance/payments"

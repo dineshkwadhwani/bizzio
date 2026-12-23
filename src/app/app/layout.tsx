@@ -210,7 +210,8 @@ export default async function EmployeeAppLayout({
       icon: "CheckSquare",
       section: moduleSection("platform"),
     });
-  if (canSales && hasPermission(toggles, "sales_quotations")) {
+  const canManageQuotationStatus = canFinance && hasPermission(toggles, "edit_transactions");
+  if ((canSales && hasPermission(toggles, "sales_quotations")) || canManageQuotationStatus) {
     nav.push({
       href: "/app/finance/quotations",
       label: "Quotations",

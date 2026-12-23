@@ -1,8 +1,22 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSales } from "@/lib/auth-guard";
+import { requireFinance, requireSales } from "@/lib/auth-guard";
 import { createClient } from "@/lib/supabase/server";
 import { removeUnreferencedAttachments } from "@/lib/attachment-cleanup";
+import { isFinanceManager } from "@/lib/transaction-access";
+
+const MANAGER_STATUSES = ["draft", "reviewed", "sent", "accepted", "rejected", "expired", "invoiced", "cancelled", "on_hold"] as const;
+
+async function requireQuotationAccess() {
+  try {
+    const guard = await requireSales("sales_quotations");
+    return { ...guard, canManageStatus: isFinanceManager(guard.employee) };
+  } catch (error) {
+    if (!(error instanceof Response) || error.status !== 403) throw error;
+    const guard = await requireFinance("edit_transactions");
+    return { ...guard, canManageStatus: true };
+  }
+}
 
 const LineItemSchema = z.object({
   description: z.string().min(1),
@@ -16,7 +30,7 @@ const UpdateSchema = z.object({
   title: z.string().trim().min(1).optional(),
   customer_id: z.string().min(1).optional(),
   quo_number: z.string().trim().min(1).optional(),
-  status: z.enum(["draft", "reviewed", "sent", "accepted", "rejected", "expired"]).optional(),
+  status: z.enum(MANAGER_STATUSES).optional(),
   lines: z.array(LineItemSchema).optional(),
   attachment_path: z.string().trim().nullable().optional(),
   attachment_name: z.string().trim().nullable().optional()
@@ -44,7 +58,7 @@ function calculateLineAmounts(line: { qty: number; rate: number; gst_percent: nu
 
 export async function GET(_request: Request, { params }: { params: { id: string } }) {
   try {
-    const guard = await requireSales("sales_quotations");
+    const guard = await requireQuotationAccess();
     const supabase = createClient();
     const { data: quotation, error: quotationError } = await supabase
       .from("quotations")
@@ -74,7 +88,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     const attachmentUrl = quotation.attachment_path
       ? (await supabase.storage.from("transaction-documents").createSignedUrl(quotation.attachment_path, 3600)).data?.signedUrl ?? null
       : null;
-    return NextResponse.json({ quotation: { ...quotation, attachment_url: attachmentUrl }, lineItems: lineItems ?? [], company: company ?? null });
+    return NextResponse.json({ quotation: { ...quotation, attachment_url: attachmentUrl }, lineItems: lineItems ?? [], company: company ?? null, canManageStatus: guard.canManageStatus });
   } catch (error) {
     return error as Response;
   }
@@ -82,11 +96,18 @@ export async function GET(_request: Request, { params }: { params: { id: string 
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
-    const guard = await requireSales("sales_quotations");
+    const guard = await requireQuotationAccess();
     const parsed = UpdateSchema.safeParse(await request.json());
 
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    }
+    if (guard.canManageStatus) {
+      if (Object.keys(parsed.data).some((key) => key !== "status") || !parsed.data.status) {
+        return NextResponse.json({ error: "Finance managers can only change the quotation status here." }, { status: 400 });
+      }
+    } else if (["invoiced", "cancelled", "on_hold"].includes(parsed.data.status ?? "")) {
+      return NextResponse.json({ error: "Only a finance manager can set this quotation status." }, { status: 403 });
     }
 
     const supabase = createClient();

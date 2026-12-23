@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { FinanceDocumentList } from "@/components/finance/FinanceDocumentList";
+import { isFinanceManager } from "@/lib/transaction-access";
 
 export const revalidate = 0;
 
@@ -10,11 +11,12 @@ export default async function QuotationsPage() {
   const { data: { user } } = await supabase.auth.getUser();
   const { data: employee } = await supabase
     .from("employees")
-    .select("company_id, is_sales")
+    .select("company_id, is_sales, is_finance, permission_overrides, permission_templates(toggles)")
     .eq("user_id", user?.id)
     .single();
+  const financeManager = isFinanceManager(employee);
 
-  if (!employee || !employee.is_sales) {
+  if (!employee || (!employee.is_sales && !financeManager)) {
     return (
       <div className="card">
         <h1 className="text-2xl font-bold text-ink-900">Quotations</h1>
@@ -44,9 +46,9 @@ export default async function QuotationsPage() {
     <div>
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-ink-900">Quotations</h1>
-        <Link href="/app/finance/quotations/new" className="btn-primary">
+        {employee.is_sales && <Link href="/app/finance/quotations/new" className="btn-primary">
           <Plus size={16} className="mr-2" /> Create Quotation
-        </Link>
+        </Link>}
       </div>
 
       <FinanceDocumentList kind="quotation" rows={quotationRows} parties={customers ?? []} />

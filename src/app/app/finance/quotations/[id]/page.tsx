@@ -6,6 +6,19 @@ import { createClient } from "@/lib/supabase/client";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { MailConfigurationStatus } from "@/components/finance/MailConfigurationStatus";
 
+const QUOTATION_STATUSES = [
+  { value: "draft", label: "Draft" },
+  { value: "reviewed", label: "Reviewed" },
+  { value: "sent", label: "Sent" },
+  { value: "accepted", label: "Accepted" },
+  { value: "rejected", label: "Rejected" },
+  { value: "expired", label: "Expired" },
+  { value: "invoiced", label: "Invoiced" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "on_hold", label: "On Hold" }
+] as const;
+type QuotationStatus = typeof QUOTATION_STATUSES[number]["value"];
+
 export default function QuotationDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -15,6 +28,7 @@ export default function QuotationDetailPage() {
   const [draftNumber, setDraftNumber] = useState("");
   const [draftCustomerId, setDraftCustomerId] = useState("");
   const [draftLines, setDraftLines] = useState<any[]>([]);
+  const [statusSelection, setStatusSelection] = useState<QuotationStatus>("draft");
   const [savingChanges, setSavingChanges] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -32,11 +46,12 @@ export default function QuotationDetailPage() {
         setError(json.error || "Unable to load quotation.");
         return;
       }
-      setData({ quotation: json.quotation, lineItems: json.lineItems || [], company: json.company });
+      setData({ quotation: json.quotation, lineItems: json.lineItems || [], company: json.company, canManageStatus: json.canManageStatus });
       setDraftTitle(json.quotation.title);
       setDraftNumber(json.quotation.quo_number);
       setDraftCustomerId(json.quotation.customer_id);
       setDraftLines(json.lineItems || []);
+      setStatusSelection(json.quotation.status);
       const customerResponse = await fetch("/api/app/finance/customers");
       if (customerResponse.ok) setCustomers(await customerResponse.json());
     }
@@ -102,7 +117,7 @@ export default function QuotationDetailPage() {
     setSavingChanges(false);
   }
 
-  async function updateStatus(status: "reviewed" | "sent" | "accepted" | "rejected" | "expired") {
+  async function updateStatus(status: QuotationStatus) {
     setError(null);
     setLoading(true);
     const res = await fetch(`/api/app/finance/quotations/${params.id}`, {
@@ -116,7 +131,8 @@ export default function QuotationDetailPage() {
       setError(typeof json.error === "string" ? json.error : "Unable to update quotation.");
       return;
     }
-    setData({ quotation: json.quotation, lineItems: json.lineItems || [] });
+    setData((current: any) => ({ ...current, quotation: json.quotation, lineItems: json.lineItems || [] }));
+    setStatusSelection(status);
     if (status === "sent") {
       router.refresh();
     }
@@ -159,7 +175,18 @@ export default function QuotationDetailPage() {
     return <div className="card">{error ? <p className="text-red-600">{error}</p> : <p>Loading quotation…</p>}</div>;
   }
 
-  const statusLabel = data.quotation.status === "sent" ? "Sent" : data.quotation.status === "reviewed" ? "Reviewed" : data.quotation.status === "accepted" ? "Accepted" : data.quotation.status === "rejected" ? "Rejected" : data.quotation.status === "expired" ? "Expired" : "Draft";
+  const statusLabel = QUOTATION_STATUSES.find((status) => status.value === data.quotation.status)?.label ?? "Draft";
+  const statusTone = data.quotation.status === "accepted" || data.quotation.status === "invoiced"
+    ? "bg-green-50 text-green-700"
+    : data.quotation.status === "rejected" || data.quotation.status === "cancelled"
+      ? "bg-red-50 text-red-700"
+      : data.quotation.status === "expired" || data.quotation.status === "on_hold"
+        ? "bg-amber-50 text-amber-700"
+        : data.quotation.status === "sent"
+          ? "bg-blue-50 text-blue-700"
+          : data.quotation.status === "reviewed"
+            ? "bg-amber-50 text-amber-700"
+            : "bg-ink-100 text-ink-500";
   const selectedCustomer = customers.find((customer) => customer.id === draftCustomerId) ?? data.quotation.customer;
 
   return (
@@ -170,12 +197,25 @@ export default function QuotationDetailPage() {
           <h1 className="mt-1 text-xl font-bold text-ink-900">{draftTitle || "Untitled quotation"}</h1>
           <p className="text-sm text-ink-500">{data.quotation.quo_number}</p>
         </div>
-        <span className={`badge ${data.quotation.status === "accepted" ? "bg-green-50 text-green-700" : data.quotation.status === "rejected" ? "bg-red-50 text-red-700" : data.quotation.status === "expired" ? "bg-amber-50 text-amber-700" : data.quotation.status === "sent" ? "bg-blue-50 text-blue-700" : data.quotation.status === "reviewed" ? "bg-amber-50 text-amber-700" : "bg-ink-100 text-ink-500"}`}>
+        <span className={`badge ${statusTone}`}>
           {statusLabel}
         </span>
       </div>
 
       <div className="card mt-6 space-y-6">
+        {data.canManageStatus && (
+          <div className="flex flex-col gap-3 rounded-lg border border-ink-100 bg-ink-50 p-4 sm:flex-row sm:items-end">
+            <label className="block flex-1">
+              <span className="label">Quotation status</span>
+              <select className="input mt-1" value={statusSelection} onChange={(event) => setStatusSelection(event.target.value as QuotationStatus)}>
+                {QUOTATION_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+              </select>
+            </label>
+            <button type="button" className="btn-primary" disabled={loading || statusSelection === data.quotation.status} onClick={() => updateStatus(statusSelection)}>
+              {loading ? "Updating…" : "Update Status"}
+            </button>
+          </div>
+        )}
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label className="label" htmlFor="quotation-title">Quotation title</label>
@@ -185,16 +225,17 @@ export default function QuotationDetailPage() {
               value={draftTitle}
               onChange={(event) => setDraftTitle(event.target.value)}
               placeholder="Enter quotation title"
+              disabled={data.canManageStatus}
             />
           </div>
           <div>
             <label className="label" htmlFor="quotation-number">Quotation number</label>
-            <input id="quotation-number" className="input mt-1" value={draftNumber} onChange={(event) => setDraftNumber(event.target.value)} disabled={data.quotation.status !== "draft"} />
+            <input id="quotation-number" className="input mt-1" value={draftNumber} onChange={(event) => setDraftNumber(event.target.value)} disabled={data.canManageStatus || data.quotation.status !== "draft"} />
             <p className="mt-1 text-xs text-ink-500">Locked after the quotation leaves draft.</p>
           </div>
           <div>
             <label className="label">Customer</label>
-            <select className="input mt-1" value={draftCustomerId} onChange={(event) => setDraftCustomerId(event.target.value)} aria-label="Quotation customer">
+            <select className="input mt-1" value={draftCustomerId} onChange={(event) => setDraftCustomerId(event.target.value)} aria-label="Quotation customer" disabled={data.canManageStatus}>
               {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}{customer.contact_email ? ` — ${customer.contact_email}` : ""}</option>)}
             </select>
           </div>
@@ -203,11 +244,11 @@ export default function QuotationDetailPage() {
             <p className="text-ink-800">{formatDateTime(data.quotation.created_at)}</p>
           </div>
         </div>
-        <div className="rounded border border-ink-100 bg-ink-50 p-4"><label className="label">Supporting document</label>{data.quotation.attachment_name && data.quotation.attachment_url && <p className="mt-1 text-sm"><a className="text-brand-600 underline" href={data.quotation.attachment_url} target="_blank" rel="noreferrer">📎 {data.quotation.attachment_name}</a></p>}<input className="mt-2 block text-sm" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" disabled={uploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadAttachment(file); }} /></div>
+        <div className="rounded border border-ink-100 bg-ink-50 p-4"><label className="label">Supporting document</label>{data.quotation.attachment_name && data.quotation.attachment_url && <p className="mt-1 text-sm"><a className="text-brand-600 underline" href={data.quotation.attachment_url} target="_blank" rel="noreferrer">📎 {data.quotation.attachment_name}</a></p>}<input className="mt-2 block text-sm" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" disabled={uploading || data.canManageStatus} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadAttachment(file); }} /></div>
 
         <div className="flex items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold text-ink-900">Line Items</h2><p className="text-xs text-ink-500">Quotation is editable at any time.</p></div>
-          <button type="button" className="btn-secondary" disabled={savingChanges} onClick={addLine}>Add Line</button>
+          {!data.canManageStatus && <button type="button" className="btn-secondary" disabled={savingChanges} onClick={addLine}>Add Line</button>}
         </div>
         <div className="overflow-x-auto rounded-lg border border-ink-100">
           <table className="min-w-full text-left text-sm">
@@ -223,11 +264,11 @@ export default function QuotationDetailPage() {
             <tbody>
               {(draftLines || []).map((line: any, index: number) => (
                 <tr key={line.id} className="border-t border-ink-100">
-                  <td className="px-3 py-2"><input className="input min-w-48" value={line.description ?? ""} onChange={(event) => updateLine(index, "description", event.target.value)} /></td>
-                  <td className="px-3 py-2"><input className="input w-20" type="number" min="0.01" step="0.01" value={line.qty ?? 0} onChange={(event) => updateLine(index, "qty", event.target.value)} /></td>
-                  <td className="px-3 py-2"><input className="input w-28" type="number" min="0" step="0.01" value={line.rate ?? 0} onChange={(event) => updateLine(index, "rate", event.target.value)} /></td>
-                  <td className="px-3 py-2"><div className="flex gap-1"><input className="input w-20" type="number" min="0" max="100" step="0.01" value={line.gst_percent ?? 0} onChange={(event) => updateLine(index, "gst_percent", event.target.value)} /><select className="input w-28" value={line.gst_type ?? "cgst_sgst"} onChange={(event) => updateLine(index, "gst_type", event.target.value)}><option value="cgst_sgst">CGST/SGST</option><option value="igst">IGST</option></select></div></td>
-                  <td className="px-3 py-2 text-right">₹{(Number(line.qty || 0) * Number(line.rate || 0) * (1 + Number(line.gst_percent || 0) / 100)).toFixed(2)}<button type="button" className="ml-2 text-xs text-red-600" onClick={() => removeLine(index)}>Remove</button></td>
+                  <td className="px-3 py-2"><input className="input min-w-48" value={line.description ?? ""} onChange={(event) => updateLine(index, "description", event.target.value)} disabled={data.canManageStatus} /></td>
+                  <td className="px-3 py-2"><input className="input w-20" type="number" min="0.01" step="0.01" value={line.qty ?? 0} onChange={(event) => updateLine(index, "qty", event.target.value)} disabled={data.canManageStatus} /></td>
+                  <td className="px-3 py-2"><input className="input w-28" type="number" min="0" step="0.01" value={line.rate ?? 0} onChange={(event) => updateLine(index, "rate", event.target.value)} disabled={data.canManageStatus} /></td>
+                  <td className="px-3 py-2"><div className="flex gap-1"><input className="input w-20" type="number" min="0" max="100" step="0.01" value={line.gst_percent ?? 0} onChange={(event) => updateLine(index, "gst_percent", event.target.value)} disabled={data.canManageStatus} /><select className="input w-28" value={line.gst_type ?? "cgst_sgst"} onChange={(event) => updateLine(index, "gst_type", event.target.value)} disabled={data.canManageStatus}><option value="cgst_sgst">CGST/SGST</option><option value="igst">IGST</option></select></div></td>
+                  <td className="px-3 py-2 text-right">₹{(Number(line.qty || 0) * Number(line.rate || 0) * (1 + Number(line.gst_percent || 0) / 100)).toFixed(2)}{!data.canManageStatus && <button type="button" className="ml-2 text-xs text-red-600" onClick={() => removeLine(index)}>Remove</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -245,6 +286,7 @@ export default function QuotationDetailPage() {
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         <div className="flex flex-wrap gap-3">
+          {!data.canManageStatus && <>
           <button type="button" className="btn-secondary" disabled={savingChanges} onClick={() => void saveChanges()}>{savingChanges ? "Saving…" : "Save Changes"}</button>
           <button type="button" className="btn-secondary" disabled={savingChanges} onClick={() => setReviewOpen(true)}>Review Quotation Email</button>
           {data.quotation.status === "draft" && (
@@ -271,6 +313,7 @@ export default function QuotationDetailPage() {
               Quotation status is Sent. Use “Review Quotation Email” to review and send the quotation details by email.
             </div>
           )}
+          </>}
       </div>
     </div>
       {reviewOpen && (

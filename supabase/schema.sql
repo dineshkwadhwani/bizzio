@@ -36,7 +36,7 @@ create type account_type        as enum ('asset', 'liability', 'equity', 'income
 create type account_head_request_status as enum ('pending', 'approved', 'rejected');
 create type party_type          as enum ('vendor', 'customer', 'employee');
 create type doc_status          as enum ('draft', 'reviewed', 'sent');
-create type quotation_status    as enum ('draft', 'reviewed', 'sent', 'accepted', 'rejected', 'expired');
+create type quotation_status    as enum ('draft', 'reviewed', 'sent', 'accepted', 'rejected', 'expired', 'invoiced', 'cancelled', 'on_hold');
 create type so_status           as enum ('created', 'sent', 'invoiced');
 create type invoice_status      as enum ('draft', 'reviewed', 'sent', 'paid');
 create type gst_type            as enum ('cgst_sgst', 'igst');
@@ -584,6 +584,29 @@ create table invoices (
   created_at      timestamptz not null default now(),
   unique (company_id, invoice_number)
 );
+
+create or replace function public.mark_quotation_invoiced_from_invoice()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.quotation_id is not null
+    and (tg_op = 'INSERT' or old.quotation_id is distinct from new.quotation_id) then
+    update quotations
+    set status = 'invoiced'
+    where id = new.quotation_id
+      and company_id = new.company_id;
+  end if;
+
+  return new;
+end;
+$$;
+
+create trigger trg_mark_quotation_invoiced_from_invoice
+  after insert or update of quotation_id on invoices
+  for each row execute function public.mark_quotation_invoiced_from_invoice();
 
 create table invoice_line_items (
   id            uuid primary key default gen_random_uuid(),
